@@ -1,3 +1,15 @@
+# m4ix.CLI 0.19.4
+
+⌘K opens a switcher over the window. Type part of a conversation's title,
+a project or a provider, move with the arrow keys, and press Return to open
+it in its own project and provider. With nothing typed it lists active
+conversations, those waiting for you first, then projects; earlier
+conversations join once you type. Escape, ⌘K or a click outside closes it.
+
+The highlight stays on the conversation you chose while the list updates
+around it, and the pointer moves it only once you move the pointer.
+Folder paths show as they are written.
+
 # m4ix.CLI 0.19.3
 
 Restart to update no longer hangs. It asked the app to quit from a place

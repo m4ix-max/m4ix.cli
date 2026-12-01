@@ -967,6 +967,9 @@ final class HostModel: ObservableObject {
             sessionRevision += 1
         }
     }
+    /// The ⌘K switcher over the window.
+    @Published var showsSwitcher = false
+    lazy var switcherShortcut = QuickSwitcherShortcut { [weak self] in self?.showsSwitcher.toggle() }
     /// The terminal in place of chat, kept across launches as side by side is.
     @Published var showsTerminal = false {
         didSet {
@@ -2699,6 +2702,14 @@ struct HostView: View {
             .keyboardShortcut("l", modifiers: .command)
             .hidden()
         }
+        .overlay {
+            if model.showsSwitcher {
+                QuickSwitcher(model: model, onOpen: openFromSwitcher, onClose: { model.showsSwitcher = false })
+            }
+        }
+        .onChange(of: model.showsSwitcher) { shown in
+            if !shown { returnKeyboardFromSwitcher() }
+        }
         .frame(minWidth: 960, minHeight: 600)
         .background(HostTheme.paper)
         .sheet(item: $projectToolsRequest) { request in
@@ -2763,6 +2774,7 @@ struct HostView: View {
             model.refreshCurrentAccountStatus()
             model.refreshHistory()
             model.startPeriodicWork()
+            model.switcherShortcut.install()
             dictation.monitorCapsLock { toggleDictation(for: model.currentSession) }
             if let report = smokeReport {
                 Task { await PackagedSmoke.run(model: model, report: URL(fileURLWithPath: report)) }
@@ -2912,6 +2924,31 @@ struct HostView: View {
 
     private func requestPromptFocus(_ agent: Agent? = nil) {
         promptFocusRequests[agent ?? model.selected, default: 0] += 1
+    }
+
+    /// Opens a switcher row as the sidebar would, then hands the keyboard
+    /// back to the conversation.
+    private func openFromSwitcher(_ target: QuickSwitcherItem.Target) {
+        switch target {
+        case .conversation(let conversation):
+            model.selectLiveSession(conversation.session)
+        case .project(let group):
+            model.selectProject(group.project)
+            model.sidebarNavigation.expandedProjects.insert(group.id)
+        }
+        model.showsSwitcher = false
+    }
+
+    /// The keyboard goes back where it was when the switcher closes: the
+    /// terminal when it is in front, otherwise the message field. Opening
+    /// another conversation moves it to that conversation's message field.
+    private func returnKeyboardFromSwitcher() {
+        if showCLIInput {
+            let terminal = model.currentSession.terminal
+            terminal.window?.makeFirstResponder(terminal)
+        } else {
+            requestPromptFocus()
+        }
     }
 
     /// Gives a side-by-side pane the keyboard; the toolbar follows it.

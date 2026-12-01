@@ -4,6 +4,55 @@ What each release changed and the evidence it was checked against, newest
 first. Notes for users are in `Packaging/RELEASE-NOTES.md`; requirements and
 the next work are in `ROADMAP.md`.
 
+## The ⌘K switcher for 0.19.4
+
+⌘K opens a switcher over the window. It searches as the sidebar does,
+through the same snapshot, and opens a row through the same selection the
+sidebar uses, so a conversation opens in its own project and provider. It
+lists active conversations by urgency and then recency, with the one on
+screen last, then projects, and once something is typed, earlier
+conversations. A match in a title leads, and a project is listed for its
+own path, not for a conversation inside it. The field is an NSTextField
+whose delegate turns the arrow keys, Return and Escape into list commands,
+because SwiftUI's key handlers need macOS 14.
+
+The first version bound ⌘K with a hidden SwiftUI button, as ⌘L is bound.
+Its window test opened the switcher in some runs and never in others. In
+every failing run the press had opened Workspace tools, whose shortcut is
+⌘⇧K: SwiftUI matched the plain ⌘K to it, and which of the two won changed
+from one test process to the next, five runs in eight. The real app would
+have done the same in some launches. ⌘K now goes through a local key
+monitor, as Caps Lock does for dictation. It takes exactly ⌘K, with or
+without Caps Lock, and only when no sheet or modal panel is in front, and
+leaves ⌘⇧K alone. The tests drive the monitor's handler; delivering key
+events to a local monitor is AppKit's part, which dictation already relies
+on.
+
+On 2026-11-20 the full suite ran 175 tests, with four opt-in skips and no
+failures, and the launcher checks passed. New tests cover the list order,
+search, sections and other profiles; the keys the monitor takes and passes,
+including Caps Lock and a sheet in front; and the hosted window, where ⌘K
+opens and closes the switcher five times running, Escape closes it with
+nothing opened, and Return opens an earlier conversation in the other
+project after ↓, then active work back in the first. That window test
+passed eight runs of eight once ⌘K moved to the monitor. Light and dark
+previews were rendered and inspected. Version 0.19.4 (65) was not packaged
+or installed.
+
+Three fixes followed a study of Linear's label picker on 2026-12-01. The
+highlight was a position in a list that re-sorts while it is open, so a
+session whose turn ended moved up and the highlight stayed behind on
+whatever took its place. It now belongs to the row, and falls back to the
+first row only when its row leaves the list. Rows that open or slide
+beneath a resting pointer no longer take the highlight: the pointer takes
+it once it has moved since the rows last changed. Whether SwiftUI reports
+hover for a row that slides under a still pointer was not observed
+directly; the guard holds either way. Project paths were set in capitals,
+which misstated them. They now show as written, in Newsreader, cut from
+the front as the sidebar cuts them. New tests cover the highlight across a
+re-sort, the pointer rule and the paths. The full suite ran 178 tests,
+with four opt-in skips and no failures, and the launcher checks passed.
+
 ## Restart to update, numbered messages and shell commands for 0.19.3
 
 Restart to update hung on every release since 0.18.10. The button runs

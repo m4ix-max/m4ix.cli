@@ -151,14 +151,6 @@ final class ProjectSidebarTests: XCTestCase {
         window.orderFront(nil)
         defer { window.orderOut(nil) }
 
-        func visibleText(_ bitmap: NSBitmapImageRep) throws -> String {
-            let request = VNRecognizeTextRequest()
-            request.recognitionLanguages = ["en-US"]
-            request.usesLanguageCorrection = false
-            try VNImageRequestHandler(cgImage: XCTUnwrap(bitmap.cgImage), options: [:]).perform([request])
-            return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-                .joined(separator: "\n").uppercased()
-        }
         let queued = try await render(view, named: "sidebar-transition-queued")
         XCTAssertTrue(try visibleText(queued).contains("QUEUED"))
         session.launch(.run, in: fixture.projects[0])
@@ -220,6 +212,242 @@ final class ProjectSidebarTests: XCTestCase {
         try await render(view, named: "sidebar-search-cleared")
         XCTAssertEqual(search.stringValue, "")
         XCTAssertEqual(model.workingDirectory.path, active.projectPath)
+    }
+
+    func testSwitcherPutsUrgentWorkFirstTheScreenLastAndHistoryOnlyOnceTyped() {
+        let atlas = ProjectRecord(path: "/work/Atlas")
+        let beacon = ProjectRecord(path: "/work/Beacon")
+        let shown = TerminalSession(agent: .claude, projectPath: atlas.path, title: "Design review")
+        let waiting = TerminalSession(agent: .codex, projectPath: atlas.path, title: "Beacon release notes")
+        let attention = TerminalSession(agent: .codex, projectPath: beacon.path, title: "Fix navigation")
+        let queued = TerminalSession(agent: .hermes, projectPath: beacon.path, title: "Check copy")
+        queued.markQueued()
+        let earlier = TerminalSession(agent: .claude, projectPath: beacon.path, title: "Navigation decisions",
+                                      pendingResumeID: UUID().uuidString)
+        let otherProfile = TerminalSession(agent: .claude, projectPath: beacon.path, title: "Fix navigation too",
+                                           profileID: "other")
+        func list(_ query: String) -> [QuickSwitcherItem] {
+            let snapshot = SidebarSnapshot(projects: [atlas, beacon],
+                sessions: [shown, waiting, attention, queued, earlier, otherProfile], profileID: "default",
+                attention: [attention.id: ""], query: query)
+            return QuickSwitcherList.items(snapshot, query: query, onScreen: [shown.id], currentProject: atlas.path)
+        }
+        func names(_ query: String) -> [String] {
+            list(query).map { item in
+                switch item.target {
+                case .conversation(let conversation): return conversation.session.displayTitle
+                case .project(let project): return project.project.name
+                }
+            }
+        }
+
+        XCTAssertEqual(names(""), ["Fix navigation", "Check copy", "Beacon release notes", "Design review",
+                                   "Beacon", "Atlas"], "Your turn first, what is on screen last, no history")
+        XCTAssertEqual(names("navigation"), ["Fix navigation", "Navigation decisions"])
+        XCTAssertEqual(list("navigation").map(\.section), [.conversations, .history])
+        XCTAssertEqual(names("beacon"), ["Beacon release notes", "Fix navigation", "Check copy", "Beacon",
+                                         "Navigation decisions"],
+                       "A title match leads, and a project is listed for its own path only")
+        XCTAssertTrue(names("unmatched").isEmpty)
+    }
+
+    func testSwitcherHighlightStaysWithItsRowWhenTheListResorts() {
+        let atlas = ProjectRecord(path: "/work/Atlas")
+        let sessions = [TerminalSession(agent: .claude, projectPath: atlas.path, title: "Design review"),
+                        TerminalSession(agent: .codex, projectPath: atlas.path, title: "Release notes")]
+        func items(attention: [UUID: String]) -> [QuickSwitcherItem] {
+            let snapshot = SidebarSnapshot(projects: [atlas], sessions: sessions, profileID: "default",
+                                           attention: attention)
+            return QuickSwitcherList.items(snapshot, query: "", onScreen: [], currentProject: "/elsewhere")
+        }
+        let before = items(attention: [:])
+        guard let chosen = QuickSwitcherSelection.moved(from: nil, by: 1, in: before),
+              case .conversation(let row) = before[1].target else { return XCTFail("Two conversations listed") }
+        XCTAssertEqual(chosen, before[1].id, "Down from the first row")
+
+        let after = items(attention: [row.session.id: ""])
+        XCTAssertEqual(after.first?.id, chosen, "Its turn moved it to the top while the switcher was open")
+        XCTAssertEqual(QuickSwitcherSelection.index(of: chosen, in: after), 0, "The highlight went with it")
+        XCTAssertEqual(QuickSwitcherSelection.index(of: nil, in: after), 0)
+        XCTAssertEqual(QuickSwitcherSelection.index(of: "gone", in: after), 0, "A row that left hands back to the first")
+        XCTAssertNil(QuickSwitcherSelection.index(of: chosen, in: []))
+        XCTAssertEqual(QuickSwitcherSelection.moved(from: after.last?.id, by: 1, in: after), after.last?.id)
+        XCTAssertEqual(QuickSwitcherSelection.moved(from: nil, by: -1, in: after), after.first?.id)
+    }
+
+    func testPointerTakesTheHighlightOnlyOnceItMoves() {
+        var pointer = PointerIntent(at: CGPoint(x: 100, y: 100))
+        XCTAssertFalse(pointer.follows(pointer: CGPoint(x: 100, y: 100)), "Rows that open beneath a still pointer")
+        XCTAssertTrue(pointer.follows(pointer: CGPoint(x: 100, y: 112)))
+        pointer.rowsChanged(pointer: CGPoint(x: 100, y: 112))
+        XCTAssertFalse(pointer.follows(pointer: CGPoint(x: 100, y: 112)), "Rows that slide beneath it")
+        XCTAssertTrue(pointer.follows(pointer: CGPoint(x: 101, y: 112)))
+    }
+
+    func testSwitcherShowsProjectPathsAsWrittenAndLabelsInCapitals() {
+        let atlas = ProjectRecord(path: "/Work/Client Files/Atlas")
+        let session = TerminalSession(agent: .codex, projectPath: atlas.path, title: "Review")
+        let snapshot = SidebarSnapshot(projects: [atlas], sessions: [session], profileID: "default", attention: [:])
+        let items = QuickSwitcherList.items(snapshot, query: "", onScreen: [], currentProject: "/elsewhere")
+        XCTAssertEqual(items.first { $0.detailIsPath }?.shownDetail, "/Work/Client Files")
+        XCTAssertEqual(items.first { !$0.detailIsPath }?.shownDetail, "ATLAS · CODEX · WAITING")
+        XCTAssertEqual(items.first { !$0.detailIsPath }?.detail, "Atlas · Codex · Waiting", "Spoken as written")
+    }
+
+    func testOnlyCommandKTogglesTheSwitcherAndNeverBehindASheet() async throws {
+        var toggles = 0
+        let shortcut = QuickSwitcherShortcut { toggles += 1 }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.orderFront(nil)
+        defer { window.orderOut(nil) }
+        XCTAssertNil(shortcut.handle(try key("k", .command, in: window)))
+        XCTAssertNil(shortcut.handle(try key("K", [.command, .capsLock], in: window)),
+                     "Caps Lock, which starts dictation, does not change ⌘K")
+        // SwiftUI matched ⌘K to Workspace tools' ⌘⇧K; these all pass through.
+        let others: [(String, NSEvent.ModifierFlags)] = [("K", [.command, .shift]), ("k", [.command, .option]),
+                                                         ("k", [.command, .control]), ("k", []), ("j", .command)]
+        for (characters, flags) in others {
+            let event = try key(characters, flags, in: window)
+            XCTAssertTrue(shortcut.handle(event) === event, "\(characters) \(flags)")
+        }
+        XCTAssertEqual(toggles, 2)
+
+        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled],
+                             backing: .buffered, defer: false)
+        window.beginSheet(sheet, completionHandler: nil)
+        defer { window.endSheet(sheet) }
+        try await waitUntil { window.attachedSheet != nil }
+        let behind = try key("k", .command, in: window)
+        XCTAssertTrue(shortcut.handle(behind) === behind, "A sheet in front keeps its keys")
+        XCTAssertEqual(toggles, 2)
+    }
+
+    func testCommandKOpensTheSwitcherAndReturnOpensTheMatchInItsProject() async throws {
+        let fixture = try SidebarFixture()
+        defer { fixture.cleanUp() }
+        let model = fixture.model
+        let first = model.currentWorkspace.createConversation(for: .claude, title: "Refine the project navigation")
+        model.openWorkspace(fixture.projects[1])
+        _ = model.currentWorkspace.restoreConversation(for: .codex, title: "Review the switcher",
+            conversationID: UUID().uuidString, selected: false, updatedAt: Date(timeIntervalSince1970: 1_800_000_000))
+        let older = model.currentWorkspace.restoreConversation(for: .claude, title: "Review the release notes",
+            conversationID: UUID().uuidString, selected: false, updatedAt: Date(timeIntervalSince1970: 1_790_000_000))
+        model.selectLiveSession(first)
+
+        let view = NSHostingView(rootView: HostView(appDelegate: PrivateCLIAppDelegate(), model: model))
+        view.frame = NSRect(x: 0, y: 0, width: 1200, height: 760)
+        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = view
+        window.orderFront(nil)
+        defer { window.orderOut(nil) }
+        // The window starts a conversation as it appears, which moves the
+        // keyboard to its message field.
+        try await waitUntil { model.currentSession.state.isRunning }
+        try await render(view, named: "switcher-closed")
+        XCTAssertNil(switcherField(in: view))
+        let before = model.currentSession.id
+
+        // Every press toggles it, while the once-a-second refresh runs.
+        for _ in 0..<5 {
+            _ = try await openSwitcher(model, window, in: view)
+            try commandK(model, window)
+            try await waitForSwitcherToClose(view)
+        }
+
+        // Escape closes it too, and neither opens anything.
+        var field = try await openSwitcher(model, window, in: view)
+        try await waitUntil { window.firstResponder === field.currentEditor() }
+        try await render(view, named: "switcher-open")
+        XCTAssertTrue(send(#selector(NSResponder.cancelOperation(_:)), to: field))
+        try await waitForSwitcherToClose(view)
+        XCTAssertEqual(model.currentSession.id, before)
+
+        // The second match, an earlier conversation in the other project.
+        field = try await openSwitcher(model, window, in: view)
+        type("review", into: field)
+        let search = try await render(view, named: "switcher-search")
+        let text = try visibleText(search)
+        XCTAssertTrue(text.contains("REVIEW THE SWITCHER") && text.contains("REVIEW THE RELEASE NOTES"), text)
+        XCTAssertTrue(send(#selector(NSResponder.moveDown(_:)), to: field))
+        XCTAssertTrue(send(#selector(NSResponder.insertNewline(_:)), to: field))
+        try await waitForSwitcherToClose(view)
+        XCTAssertEqual(model.currentSession.id, older.id)
+        XCTAssertEqual(model.workingDirectory.path, fixture.projects[1].path)
+
+        // Back across projects to active work.
+        field = try await openSwitcher(model, window, in: view)
+        type("refine", into: field)
+        try await render(view, named: "switcher-refine")
+        XCTAssertTrue(send(#selector(NSResponder.insertNewline(_:)), to: field))
+        try await waitForSwitcherToClose(view)
+        XCTAssertEqual(model.currentSession.id, first.id)
+        XCTAssertEqual(model.workingDirectory.path, fixture.projects[0].path)
+
+        for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+            window.appearance = NSAppearance(named: appearance)
+            _ = try await openSwitcher(model, window, in: view)
+            let rendered = try await render(view, named: "switcher-\(suffix)")
+            XCTAssertTrue(try visibleText(rendered).contains("REFINE THE PROJECT NAVIGATION"), suffix)
+            try commandK(model, window)
+            try await waitForSwitcherToClose(view)
+        }
+    }
+
+    /// Presses ⌘K and waits for the field: SwiftUI can take more than one
+    /// layout pass to add a new AppKit view.
+    private func openSwitcher(_ model: HostModel, _ window: NSWindow, in view: NSView,
+                              file: StaticString = #filePath, line: UInt = #line) async throws -> QuickSwitcherField {
+        try commandK(model, window)
+        let deadline = Date().addingTimeInterval(3)
+        while switcherField(in: view) == nil, Date() < deadline {
+            view.layoutSubtreeIfNeeded()
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        return try XCTUnwrap(switcherField(in: view), "⌘K did not open the switcher", file: file, line: line)
+    }
+
+    private func waitForSwitcherToClose(_ view: NSView) async throws {
+        let deadline = Date().addingTimeInterval(3)
+        while switcherField(in: view) != nil, Date() < deadline {
+            view.layoutSubtreeIfNeeded()
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertNil(switcherField(in: view), "The switcher stayed open")
+    }
+
+    private func switcherField(in view: NSView) -> QuickSwitcherField? {
+        descendants(view).compactMap { $0 as? QuickSwitcherField }.first
+    }
+
+    /// ⌘K as the app's key monitor receives it.
+    private func commandK(_ model: HostModel, _ window: NSWindow) throws {
+        XCTAssertNil(model.switcherShortcut.handle(try key("k", .command, in: window)), "⌘K must be taken")
+    }
+
+    private func key(_ characters: String, _ flags: NSEvent.ModifierFlags, in window: NSWindow) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 40))
+    }
+
+    /// A key the field editor turns into a command, as Return or an arrow key.
+    private func send(_ selector: Selector, to field: NSTextField) -> Bool {
+        field.delegate?.control?(field, textView: NSTextView(), doCommandBy: selector) ?? false
+    }
+
+    private func type(_ text: String, into field: NSTextField) {
+        field.stringValue = text
+        field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
+    }
+
+    private func visibleText(_ bitmap: NSBitmapImageRep) throws -> String {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLanguages = ["en-US"]
+        request.usesLanguageCorrection = false
+        try VNImageRequestHandler(cgImage: XCTUnwrap(bitmap.cgImage), options: [:]).perform([request])
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+            .joined(separator: "\n").uppercased()
     }
 
     private func click(_ view: NSView, x: CGFloat, top: CGFloat) throws {
