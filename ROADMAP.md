@@ -14,7 +14,7 @@ Three items at most. One is added only when another leaves.
 2. Publish 0.20.1 as a GitHub release: the calmer interface and m4ix's own
    palette, the Active view sorted by what it asks of you, the menu bar and
    ⌘K commands. The latest release is 0.11.1 from 2026-09-30, which predates
-   Shared chat, Hermes, and the replacement of the NoA palette.
+   Shared chat, Hermes, and the new palette.
 3. Check each CLI update before relying on it. Claude, Codex, and Hermes
    update every few days, and the app reads their screens and session logs,
    none of which is a documented format. The composer already refuses a

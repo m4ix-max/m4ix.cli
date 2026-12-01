@@ -91,14 +91,14 @@ not shapes, and the before renders show no dot in either layout; the lime
 Lime carried eight visible meanings: your turn, with its pixel and count;
 start; send; recording; the terminal cursor; the scrollbar thumb; a
 selected tab; and a notice tint. The palette it belonged to, with ink #141414,
-paper #EBEAEA and violet #A082F0, was NoA Elevate's, flagged on 2026-10-05
-for a public repository. It is replaced by m4ix's own palette, sampled
+paper #EBEAEA and violet #A082F0, was not the app's own. It is replaced by
+m4ix's own palette, sampled
 from the Erosion direction behind m4ix.com: white, ink #101012, graphite
 #55565A, ash #93949A, and quiet lines of ink at a tenth. What needs you is
 now a solid block of ink, pale in dark appearance. Send keeps the same
 inversion; recording is an inverted ink chip; the cursor and scrollbar
-thumb are the terminal's paper; Hermes's dark mark moved off NoA's violet
-to #9E84E6. The app icon is redrawn in the same ink and white.
+thumb are the terminal's paper; Hermes's dark mark moved from #A082F0 to
+#9E84E6. The app icon is redrawn in the same ink and white.
 
 Increase Contrast now strengthens graphite, reply text and both lines. A
 probe found that NSAppearance(named:) returns plain Aqua for the
