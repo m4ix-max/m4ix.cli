@@ -4,6 +4,7 @@ import SwiftUI
 /// so the menus, the switcher and the tooltips agree.
 enum QuickCommand: String, CaseIterable {
     case newConversation = "New conversation"
+    case newChat = "New chat without a project"
     case sideBySide = "Claude and Codex side by side"
     case sharedChat = "Shared chat with Claude and Codex"
     case projectTools = "Project brief, tasks, and workspaces"
@@ -15,6 +16,7 @@ enum QuickCommand: String, CaseIterable {
     var shortcut: String? {
         switch self {
         case .newConversation: return "⌘N"
+        case .newChat: return "⌘⇧N"
         case .sideBySide: return "⌘\\"
         case .workspaceTools: return "⌘⇧K"
         case .terminal: return "⌘⇧T"
@@ -44,6 +46,8 @@ struct HostMenuCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Conversation") { HostCommands.shared.perform(.newConversation) }
                 .keyboardShortcut("n", modifiers: .command)
+            Button("New Chat Without a Project") { HostCommands.shared.perform(.newChat) }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
         }
         CommandGroup(before: .toolbar) {
             Button("Show or Hide Sidebar") { HostCommands.shared.toggleSidebar() }

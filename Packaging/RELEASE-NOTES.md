@@ -1,3 +1,11 @@
+# m4ix.CLI 0.21.0
+
+Start a chat without a project. Chats comes first under Projects and runs
+in an empty folder of its own, so a quick question no longer needs a
+project folder, or your home folder, as its working place. File → New
+Chat Without a Project (⇧⌘N), the same item under More, or ⌘K starts one
+with the selected provider. Each CLI asks once to trust the new folder.
+
 # m4ix.CLI 0.20.2
 
 The More menu no longer stretches across a wide toolbar, which left its

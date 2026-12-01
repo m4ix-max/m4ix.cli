@@ -514,7 +514,8 @@ private struct SidebarProjectHeader: View {
             .help("\(isExpanded ? "Collapse" : "Expand") conversations")
             Button(action: onSelect) {
                 HStack(spacing: 8) {
-                    Image(systemName: group.project.isAvailable ? (isExpanded ? "folder.fill" : "folder") : "folder.badge.questionmark")
+                    Image(systemName: group.project.isChats ? (isExpanded ? "bubble.left.fill" : "bubble.left")
+                          : group.project.isAvailable ? (isExpanded ? "folder.fill" : "folder") : "folder.badge.questionmark")
                         .font(HostTheme.icon(.inline))
                         .foregroundStyle(HostTheme.graphite)
                     VStack(alignment: .leading, spacing: 2) {
@@ -553,7 +554,8 @@ private struct SidebarProjectHeader: View {
             .accessibilityLabel("\(group.project.name), \(group.active.count) active conversations, \(group.attentionCount) waiting for you")
             .accessibilityValue(group.project.path)
             .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-            .help(group.project.path + (group.project.isAvailable ? "" : " (folder unavailable)"))
+            .help(group.project.isChats ? "Chats without a project, in a folder of their own"
+                  : group.project.path + (group.project.isAvailable ? "" : " (folder unavailable)"))
         }
         .foregroundStyle(HostTheme.ink)
         .background(isSelected ? HostTheme.paperDeep.opacity(0.6) : Color.clear,

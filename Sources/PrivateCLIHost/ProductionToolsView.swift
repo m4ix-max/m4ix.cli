@@ -15,7 +15,7 @@ struct ProductionToolsView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Workspace tools").font(HostTheme.serif(.display))
-                    Text("\(model.workingDirectory.lastPathComponent) · \(center.name(for: model.selectedProfileID))")
+                    Text("\(ProjectRecord(path: model.workingDirectory.path).name) · \(center.name(for: model.selectedProfileID))")
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()

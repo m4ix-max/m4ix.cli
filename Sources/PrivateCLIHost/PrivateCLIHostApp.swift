@@ -152,6 +152,21 @@ enum HostPaths {
         return userDataDirectory
     }()
 
+    /// Chats without a project run in an empty folder of their own, apart
+    /// from the private profiles, so no project's files are in reach.
+    static let chatsDirectory: URL = {
+        if NSClassFromString("XCTestCase") != nil {
+            return FileManager.default.temporaryDirectory
+                .appendingPathComponent("m4ix.cli-chats-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+        }
+        if let override = ProcessInfo.processInfo.environment["PRIVATE_CLI_HOST_DATA_DIR"], !override.isEmpty {
+            return URL(fileURLWithPath: (override as NSString).expandingTildeInPath, isDirectory: true)
+                .standardizedFileURL.appendingPathComponent("Chats", isDirectory: true)
+        }
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        return support.appendingPathComponent("m4ix.CLI Chats", isDirectory: true).standardizedFileURL
+    }()
+
     static let preferences: UserDefaults = {
         if let suite = ProcessInfo.processInfo.environment["PRIVATE_CLI_HOST_PREFERENCES_SUITE"], !suite.isEmpty,
            let defaults = UserDefaults(suiteName: suite) { return defaults }
@@ -779,7 +794,9 @@ struct ProjectRecord: Identifiable, Hashable {
 
     var id: String { path }
     var url: URL { URL(fileURLWithPath: path, isDirectory: true) }
-    var name: String { url.lastPathComponent }
+    /// The built-in place for chats without a project.
+    var isChats: Bool { path == HostPaths.chatsDirectory.standardizedFileURL.path }
+    var name: String { isChats ? "Chats" : url.lastPathComponent }
     var isAvailable: Bool {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
@@ -1086,7 +1103,7 @@ final class HostModel: ObservableObject {
         self.savedProjectPaths = saved.isEmpty ? [initialPath] : saved
         self.hiddenProjectPaths = Set(defaults.stringArray(forKey: Self.hiddenProjectsPreferenceKey) ?? [])
         self.workingDirectory = URL(fileURLWithPath: initialPath, isDirectory: true)
-        self.projects = self.savedProjectPaths.map(ProjectRecord.init(path:))
+        self.projects = Self.orderedProjects(self.savedProjectPaths)
         if let data = defaults.data(forKey: "PrivateCLIHostSidebarNavigation"),
            let navigation = try? JSONDecoder().decode(SidebarNavigation.self, from: data) {
             self.sidebarNavigation = navigation
@@ -1817,7 +1834,7 @@ final class HostModel: ObservableObject {
     }
 
     func canRemoveProject(_ project: ProjectRecord) -> Bool {
-        !workspaces.values.contains { $0.projectPath == project.path && $0.hasVisibleSessions }
+        !project.isChats && !workspaces.values.contains { $0.projectPath == project.path && $0.hasVisibleSessions }
     }
 
     func revealProject(_ project: ProjectRecord) {
@@ -1864,7 +1881,23 @@ final class HostModel: ObservableObject {
         let discovered = recency.keys
             .filter { !saved.contains($0) && !hiddenProjectPaths.contains($0) }
             .sorted { recency[$0, default: .distantPast] > recency[$1, default: .distantPast] }
-        projects = (saved + discovered).map(ProjectRecord.init(path:))
+        projects = Self.orderedProjects(saved + discovered)
+    }
+
+    /// Chats comes first and is always there; the folders follow in order.
+    private static func orderedProjects(_ paths: [String]) -> [ProjectRecord] {
+        let chats = normalizedPath(HostPaths.chatsDirectory.path)
+        try? FileManager.default.createDirectory(atPath: chats, withIntermediateDirectories: true)
+        return ([chats] + paths.filter { $0 != chats }).map(ProjectRecord.init(path:))
+    }
+
+    /// Starts a conversation in Chats, for talk that belongs to no project.
+    @discardableResult
+    func startNewChat(for agent: Agent? = nil) -> Bool {
+        let chats = Self.normalizedPath(HostPaths.chatsDirectory.path)
+        try? FileManager.default.createDirectory(atPath: chats, withIntermediateDirectories: true)
+        openWorkspace(URL(fileURLWithPath: chats, isDirectory: true))
+        return startNewConversation(for: agent)
     }
 
     private func saveProjectPreferences() {
@@ -2263,6 +2296,7 @@ private struct WorkspaceBar: View {
     let sidebarVisible: Bool
     let onToggleSidebar: () -> Void
     let onNewConversation: () -> Void
+    let onNewChat: () -> Void
     let onLogin: () -> Void
     let onHandoff: () -> Void
     let onProjectTools: () -> Void
@@ -2295,7 +2329,7 @@ private struct WorkspaceBar: View {
             .padding(.trailing, HostTheme.spacing16)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(model.workingDirectory.lastPathComponent)
+                Text(ProjectRecord(path: model.workingDirectory.path).name)
                     .font(HostTheme.serif(.name))
                     .foregroundStyle(HostTheme.ink)
                     .lineLimit(1)
@@ -2428,6 +2462,9 @@ private struct WorkspaceBar: View {
             .padding(.trailing, HostTheme.spacing8)
 
             Menu {
+                Button("New chat without a project", action: onNewChat)
+                    .keyboardShortcut("n", modifiers: [.command, .shift])
+                Divider()
                 Toggle("Claude and Codex side by side", isOn: Binding(
                     get: { model.showsSideBySide }, set: { model.setSideBySide($0) }))
                 Button("Shared chat with Claude and Codex…", action: onSharedChat)
@@ -2637,6 +2674,7 @@ struct HostView: View {
                     sidebarVisible: sidebarVisible,
                     onToggleSidebar: { sidebarVisible.toggle() },
                     onNewConversation: { _ = model.startNewConversation() },
+                    onNewChat: { model.startNewChat() },
                     onLogin: model.showLogin,
                     onHandoff: prepareHandoff,
                     onProjectTools: { projectToolsRequest = ProjectToolsRequest(directory: model.workingDirectory) },
@@ -2840,6 +2878,7 @@ struct HostView: View {
         let available = model.isCurrentProjectAvailable
         switch command {
         case .newConversation: if available { _ = model.startNewConversation() }
+        case .newChat: model.startNewChat()
         case .sideBySide: model.setSideBySide(!model.showsSideBySide)
         case .sharedChat: if available { dictation.finish(); showingSharedChat = true }
         case .projectTools: if available { projectToolsRequest = ProjectToolsRequest(directory: model.workingDirectory) }
@@ -2929,7 +2968,7 @@ struct HostView: View {
                 focusRequest: promptFocusRequests[agent, default: 0],
                 takesKeyboardShortcut: isActive,
                 agentName: agent.title,
-                projectName: model.workingDirectory.lastPathComponent,
+                projectName: ProjectRecord(path: model.workingDirectory.path).name,
                 isEnabled: model.isCurrentProjectAvailable && session.state != .queued && session.compatibility.usesComposer,
                 onDictate: {
                     activate(agent)

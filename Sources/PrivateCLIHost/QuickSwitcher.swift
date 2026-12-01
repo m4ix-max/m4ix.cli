@@ -33,6 +33,7 @@ struct QuickSwitcherItem: Identifiable {
             let session = conversation.session
             return "\(ProjectRecord(path: session.projectPath).name) · \(session.agent.title) · \(conversation.status)"
         case .project(let project):
+            if project.project.isChats { return "Without a project" }
             return project.project.url.deletingLastPathComponent().path
                 .replacingOccurrences(of: FileManager.default.homeDirectoryForCurrentUser.path, with: "~")
         case .command(let command):
@@ -41,7 +42,7 @@ struct QuickSwitcherItem: Identifiable {
     }
 
     var detailIsPath: Bool {
-        if case .project = target { return true }
+        if case .project(let project) = target { return !project.project.isChats }
         return false
     }
 

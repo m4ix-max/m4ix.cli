@@ -317,6 +317,31 @@ final class ProjectSidebarTests: XCTestCase {
         XCTAssertTrue(names("unmatched").isEmpty)
     }
 
+    func testChatsStartsAConversationWithoutAProjectInAFolderOfItsOwn() async throws {
+        let fixture = try SidebarFixture()
+        defer { fixture.cleanUp() }
+        let model = fixture.model
+        let chats = try XCTUnwrap(model.projects.first)
+        XCTAssertTrue(chats.isChats, "Chats comes first under Projects")
+        XCTAssertEqual(chats.name, "Chats")
+        XCTAssertTrue(chats.isAvailable, "Its folder exists before the first chat")
+        XCTAssertFalse(model.canRemoveProject(chats), "Chats cannot be removed")
+        XCTAssertFalse(fixture.projects.map(\.path).contains(chats.path))
+
+        model.selected = .codex
+        XCTAssertTrue(model.startNewChat())
+        XCTAssertEqual(model.workingDirectory.path, chats.path)
+        XCTAssertEqual(model.currentSession.projectPath, chats.path)
+        XCTAssertEqual(model.currentSession.agent, .codex, "A chat starts with the selected provider")
+        XCTAssertEqual(model.projects.filter(\.isChats).count, 1, "Starting a chat does not list Chats twice")
+
+        let snapshot = SidebarSnapshot(projects: model.projects, sessions: model.allLiveSessions,
+                                       profileID: model.selectedProfileID, attention: [:], query: "chat")
+        let items = QuickSwitcherList.items(snapshot, query: "chat", onScreen: [], currentProject: chats.path)
+        XCTAssertEqual(items.first?.id, "command:" + QuickCommand.newChat.rawValue)
+        XCTAssertEqual(items.first { $0.id == "project:" + chats.path }?.shownDetail, "WITHOUT A PROJECT")
+    }
+
     func testSwitcherRunsCommandsOnlyWhenAskedForByName() {
         let atlas = ProjectRecord(path: "/work/Atlas")
         let session = TerminalSession(agent: .claude, projectPath: atlas.path, title: "Shared chat notes")

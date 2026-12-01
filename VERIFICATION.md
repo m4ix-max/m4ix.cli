@@ -4,6 +4,33 @@ What each release changed and the evidence it was checked against, newest
 first. Notes for users are in `Packaging/RELEASE-NOTES.md`; requirements and
 the next work are in `ROADMAP.md`.
 
+## Chats without a project for 0.21.0
+
+Every CLI runs in a working folder, so a chat without a project needs a
+place of its own. Before, the way to ask a quick question was a project
+at the home folder, which put the whole of it in the agent's working
+folder. Chats is an empty folder, ~/Library/Application Support/m4ix.CLI
+Chats, kept apart from the private profiles, which live in the app's own
+data folder, so no relative path leads from one to the other. A test
+process uses a temporary folder instead, as the profiles do. Chats is
+listed first under Projects whether or not it has been used, cannot be
+removed, shows as Chats instead of its folder name in the sidebar,
+toolbar, switcher and Workspace tools, and has a speech mark instead of a
+folder. Its folder is created with the project list, so it is available
+before the first chat. New Chat Without a Project is in the File menu
+with ⇧⌘N, in More, and in ⌘K. The CLIs' first visit asks to trust the
+folder, which the app brings forward as it does any menu; it does not
+change their settings to skip the question.
+
+A new test starts a chat in the fixture model and checks the folder, the
+place first in the list, the working folder, the provider, that Chats is
+listed once and cannot be removed, and the switcher's command and detail.
+The full suite ran 185 tests, with four opt-in skips and no failures, and
+the launcher checks and the release build passed. The packaged 0.21.0
+(69) was installed as ~/Applications/m4ix.CLI.app on 2026-12-01, with
+0.20.2 kept under the install backups, and the running app was offered
+Restart to update.
+
 ## The More menu and saved drafts for 0.20.2
 
 Checking 0.20.1 in the installed app, from a screenshot, found two
