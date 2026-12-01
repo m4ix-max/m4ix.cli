@@ -2270,6 +2270,8 @@ private struct WorkspaceBar: View {
     let onSharedChat: () -> Void
     let showCLIInput: Binding<Bool>
     let onTerminal: () -> Void
+    /// Saved drafts, all ages, listed in More.
+    let savedDrafts: Int
 
     private var activityTitle: String {
         if session.hostsConversation { return session.isWorking ? "Working" : session.acceptsPromptText ? "Ready" : "Needs input" }
@@ -2446,6 +2448,9 @@ private struct WorkspaceBar: View {
                     .disabled(!model.isCurrentProjectAvailable)
                 Button("Changes, checks, and workflows…", action: onProductionTools)
                     .keyboardShortcut("k", modifiers: [.command, .shift])
+                if savedDrafts > 0 {
+                    Button("Saved drafts (\(savedDrafts))…", action: onProductionTools)
+                }
                 Menu("Account profile") {
                     ForEach(model.production.profiles) { profile in
                         Button(profile.name + (model.selectedProfileID == profile.id ? " ✓" : "")) { model.selectProfile(profile.id) }
@@ -2465,6 +2470,10 @@ private struct WorkspaceBar: View {
                     .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton)
+            // The ellipsis says there is a menu, and a fixed size keeps the
+            // control from stretching into the toolbar's free space.
+            .menuIndicator(.hidden)
+            .fixedSize()
             .accessibilityLabel("More session actions")
             .help("Shared chat, project tools, account and more")
         }
@@ -2634,7 +2643,8 @@ struct HostView: View {
                     onProductionTools: { showingProductionTools = true },
                     onSharedChat: { dictation.finish(); showingSharedChat = true },
                     showCLIInput: $model.showsTerminal,
-                    onTerminal: { focusTerminal() }
+                    onTerminal: { focusTerminal() },
+                    savedDrafts: production.drafts.count
                 )
                 if let update = model.readyUpdate {
                     HStack {
@@ -2649,12 +2659,20 @@ struct HostView: View {
                 if !model.showsSideBySide, !model.currentSession.compatibility.usesComposer {
                     compatibilityBanner(model.currentSession)
                 }
-                if !production.drafts.isEmpty {
-                    HStack {
-                        Text("\(production.drafts.count) saved draft\(production.drafts.count == 1 ? "" : "s")").font(HostTheme.prose(.caption))
+                // Only a draft from the last day asks for attention, as after a
+                // crash or an interrupted send; older ones wait in More.
+                let recentDrafts = production.drafts.saved(since: Date().addingTimeInterval(-86_400)).count
+                if recentDrafts > 0 {
+                    HStack(spacing: HostTheme.spacing8) {
+                        Text("\(recentDrafts) unsent draft\(recentDrafts == 1 ? "" : "s") saved")
+                            .foregroundStyle(HostTheme.graphite)
                         Spacer()
                         Button("Review recovery") { showingProductionTools = true }
-                    }.padding(.horizontal, 24).padding(.vertical, 4)
+                            .buttonStyle(HoverButtonStyle())
+                            .foregroundStyle(HostTheme.ink)
+                    }
+                    .font(HostTheme.prose(.caption))
+                    .padding(.horizontal, HostTheme.spacing24).padding(.vertical, 6)
                 }
                 if model.showsSideBySide {
                     HStack(spacing: 0) {

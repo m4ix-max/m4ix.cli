@@ -4,6 +4,31 @@ What each release changed and the evidence it was checked against, newest
 first. Notes for users are in `Packaging/RELEASE-NOTES.md`; requirements and
 the next work are in `ROADMAP.md`.
 
+## The More menu and saved drafts for 0.20.2
+
+Checking 0.20.1 in the installed app, from a screenshot, found two
+faults the test renders had not shown. The More menu was the one toolbar
+menu without a fixed size, so with four controls gone it stretched into
+the free space and left its arrow alone at the window's right edge; the
+renders were 960 and 1,200 points wide and the fault shows only wider.
+It now has a fixed size and no arrow. A render of the window at 1,720
+points, from a temporary test that was not kept, shows the toolbar ending
+at the ellipsis.
+
+A band counting saved drafts sat under the toolbar on every screen. The
+fixtures have no drafts, so no render showed it. On a profile in daily use
+it counted drafts weeks old, among them stray keystrokes and sends whose
+delivery was never confirmed in conversations that went on. Nothing
+expires a draft. The band now counts only drafts saved in the
+last day, the case recovery exists for, and More lists all of them as
+Saved drafts. No draft was deleted.
+
+A new test covers which drafts ask for review. The full suite ran 184
+tests, with four opt-in skips and no failures, and the launcher checks
+and the release build passed. The packaged 0.20.2 (68) was installed as
+~/Applications/m4ix.CLI.app on 2026-12-01, with 0.20.1 kept under the
+install backups, and the running app was offered Restart to update.
+
 ## Active sorted by what it asks, the menu bar and ⌘K commands for 0.20.1
 
 Linear's agent queue, read from the app on this Mac, keeps three ways a

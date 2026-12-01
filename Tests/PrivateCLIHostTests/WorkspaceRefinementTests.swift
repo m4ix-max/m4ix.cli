@@ -56,6 +56,18 @@ final class WorkspaceRefinementTests: XCTestCase {
         XCTAssertEqual(axes(control)["wght"], 500)
     }
 
+    func testOnlyADraftFromTheLastDayAsksForReview() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func draft(_ age: TimeInterval) -> RecoveryDraft {
+            RecoveryDraft(id: UUID(), project: "/work/Atlas", provider: "claude", profileID: "default", text: "Unsent",
+                          images: [], updatedAt: now.addingTimeInterval(-age), deliveryUnconfirmed: false, kind: "Message")
+        }
+        let drafts = [draft(60), draft(86_400 * 30), draft(3_600)]
+        XCTAssertEqual(drafts.saved(since: now.addingTimeInterval(-86_400)).map(\.id), [drafts[0].id, drafts[2].id])
+        XCTAssertTrue([draft(86_400 * 2)].saved(since: now.addingTimeInterval(-86_400)).isEmpty,
+                      "A draft from last week waits in More without a banner")
+    }
+
     func testHighlightsLandAtOnceAndFadeOverAHundredAndFiftyMilliseconds() {
         XCTAssertNil(HoverButtonStyle.transition(toward: true), "Hover and press land at once")
         XCTAssertEqual(HoverButtonStyle.transition(toward: false), .easeOut(duration: 0.15))

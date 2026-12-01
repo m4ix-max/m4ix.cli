@@ -1,3 +1,11 @@
+# m4ix.CLI 0.20.2
+
+The More menu no longer stretches across a wide toolbar, which left its
+arrow alone at the window's edge; the ellipsis is the whole control. Saved
+drafts stop filling a band under the toolbar. A draft saved in the last
+day, as after a crash or an interrupted send, still shows there; older
+ones wait under More → Saved drafts.
+
 # m4ix.CLI 0.20.1
 
 Active now sorts conversations by what they ask of you. Needs you holds a

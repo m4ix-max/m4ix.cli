@@ -38,6 +38,12 @@ struct AccountProfile: Codable, Identifiable, Equatable {
     var isValid: Bool { id == "default" || UUID(uuidString: id) != nil }
 }
 
+extension Array where Element == RecoveryDraft {
+    /// Drafts saved since a moment, as after a crash or an interrupted send.
+    /// Older ones wait in Recovery without asking for attention.
+    func saved(since date: Date) -> [RecoveryDraft] { filter { $0.updatedAt >= date } }
+}
+
 struct RecoveryDraft: Codable, Identifiable {
     let id: UUID
     let project: String
