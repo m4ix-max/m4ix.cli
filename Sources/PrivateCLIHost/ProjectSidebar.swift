@@ -20,29 +20,42 @@ struct SidebarNavigation: Codable, Equatable {
     }
 }
 
+/// Active work, sorted by what it asks of you, as Linear's agent queue
+/// sorts its sessions. The first three ask for you and carry the solid pixel.
 enum SidebarActivity: CaseIterable {
-    case attention, working, queued, waiting, history
+    case needsYou, failed, ready, working, queued, idle, history
 
     var title: String {
         switch self {
-        case .attention: return "Your turn"
+        case .needsYou: return "Needs you"
+        case .failed: return "Failed"
+        case .ready: return "Ready"
         case .working: return "Working"
         case .queued: return "Queued"
-        case .waiting: return "Waiting"
+        case .idle: return "Idle"
         case .history: return "History"
         }
     }
 
+    var asksForYou: Bool { self == .needsYou || self == .failed || self == .ready }
+
+    /// A question or approval on screen needs you whether or not you have
+    /// seen it. A failure stays until you have seen it, then joins History.
+    /// A turn that ended unseen is ready; one you have seen is idle.
     @MainActor
     static func classify(_ session: TerminalSession, attention: String?) -> Self {
         if session.pendingResumeID != nil && session.state == .idle { return .history }
         switch session.state {
-        case .exited, .failed: return .history
+        case .failed: return attention != nil ? .failed : .history
+        case .exited(let code):
+            if let code, code != 0, attention != nil { return .failed }
+            return .history
         case .queued: return .queued
         case .stopping: return .working
         case .idle, .running:
-            if attention != nil { return .attention }
-            return session.isWorking ? .working : .waiting
+            if session.state.isRunning, session.terminalResponseRequest != nil { return .needsYou }
+            if attention != nil { return .ready }
+            return session.isWorking ? .working : .idle
         }
     }
 }
@@ -71,7 +84,7 @@ struct SidebarProject: Identifiable {
 
     @MainActor var active: [SidebarConversation] { conversations.filter(\.isActive) }
     @MainActor var history: [SidebarConversation] { conversations.filter { !$0.isActive } }
-    var attentionCount: Int { conversations.filter { $0.activity == .attention }.count }
+    var attentionCount: Int { conversations.filter { $0.activity.asksForYou }.count }
 }
 
 /// Search and grouping share one snapshot, so counts and rows describe the same sessions.
@@ -112,6 +125,41 @@ struct SidebarSnapshot {
     func conversations(in activity: SidebarActivity) -> [SidebarConversation] {
         conversations.filter { $0.activity == activity }
     }
+
+    /// The group as the pointer found it: rows keep their places, rows
+    /// that arrived since join the end, and rows that ended leave.
+    func conversations(in activity: SidebarActivity, holding order: SidebarOrder?) -> [SidebarConversation] {
+        guard let order else { return conversations(in: activity) }
+        let held = conversations
+            .compactMap { row in order.place(of: row.id).map { (row, $0) } }
+            .filter { $0.0.isActive && $0.1.activity == activity }
+            .sorted { $0.1.index < $1.1.index }
+            .map(\.0)
+        return held + conversations(in: activity).filter { order.place(of: $0.id) == nil }
+    }
+}
+
+/// Where each active conversation stood when the pointer came to rest on
+/// the sidebar, so nothing moves beneath it.
+struct SidebarOrder: Equatable {
+    struct Place: Equatable {
+        let activity: SidebarActivity
+        let index: Int
+    }
+
+    private let places: [UUID: Place]
+
+    @MainActor init(_ snapshot: SidebarSnapshot) {
+        var places: [UUID: Place] = [:]
+        for activity in SidebarActivity.allCases where activity != .history {
+            for (index, row) in snapshot.conversations(in: activity).enumerated() {
+                places[row.id] = Place(activity: activity, index: index)
+            }
+        }
+        self.places = places
+    }
+
+    func place(of id: UUID) -> Place? { places[id] }
 }
 
 @MainActor
@@ -122,6 +170,8 @@ struct ProjectSidebar: View {
     let onRemoveSession: (TerminalSession) -> Void
 
     @State private var searchText = ""
+    /// Set while the pointer rests on the Active list.
+    @State private var heldOrder: SidebarOrder?
 
     var body: some View {
         let snapshot = SidebarSnapshot(projects: model.projects, sessions: model.allLiveSessions,
@@ -144,6 +194,13 @@ struct ProjectSidebar: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.bottom, 16)
+                    // The one motion in the interface: a row that changes group
+                    // moves there over 250 ms, so the eye can follow it.
+                    .animation(.easeInOut(duration: HostTheme.Motion.move), value: arrangement(snapshot))
+                }
+                .onHover { inside in
+                    heldOrder = inside && !snapshot.isSearching && model.sidebarNavigation.mode == .active
+                        ? SidebarOrder(snapshot) : nil
                 }
                 .id(snapshot.isSearching ? "search" : model.sidebarNavigation.mode.rawValue)
                 .onChange(of: model.currentSession.id) { id in
@@ -263,9 +320,9 @@ struct ProjectSidebar: View {
             .padding(.vertical, 24)
         } else {
             ForEach(SidebarActivity.allCases.filter { $0 != .history }, id: \.self) { activity in
-                let rows = snapshot.conversations(in: activity)
+                let rows = snapshot.conversations(in: activity, holding: heldOrder)
                 if !rows.isEmpty {
-                    sectionHeading(activity.title, count: rows.count, attention: activity == .attention)
+                    sectionHeading(activity.title, count: rows.count, attention: activity.asksForYou)
                     ForEach(rows) { conversation in
                         conversationRow(conversation, showsProject: true)
                     }
@@ -409,6 +466,15 @@ struct ProjectSidebar: View {
         .overlay(alignment: .top) { Rectangle().fill(HostTheme.borderSubtle).frame(height: 1) }
     }
 
+    /// The Active list's groups and rows in the order shown, so a change
+    /// in either animates.
+    private func arrangement(_ snapshot: SidebarSnapshot) -> [String] {
+        guard model.sidebarNavigation.mode == .active, !snapshot.isSearching else { return [] }
+        return SidebarActivity.allCases.filter { $0 != .history }.flatMap { activity in
+            snapshot.conversations(in: activity, holding: heldOrder).map { "\(activity.title):\($0.id)" }
+        }
+    }
+
     private func toggleProject(_ path: String) {
         if !model.sidebarNavigation.expandedProjects.insert(path).inserted {
             model.sidebarNavigation.expandedProjects.remove(path)
@@ -537,15 +603,15 @@ private struct SidebarConversationRow: View {
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     if showsStatus {
-                        if conversation.activity == .attention { AttentionPixel() }
+                        if conversation.activity.asksForYou { AttentionPixel() }
                         Text(conversation.status.uppercased())
-                            .foregroundStyle(conversation.activity == .attention ? HostTheme.ink : HostTheme.graphite)
+                            .foregroundStyle(conversation.activity.asksForYou ? HostTheme.ink : HostTheme.graphite)
                             .lineLimit(1)
                     }
                 }
-                .font(HostTheme.utility(.small, medium: showsStatus && conversation.activity == .attention))
+                .font(HostTheme.utility(.small, medium: showsStatus && conversation.activity.asksForYou))
                 .help(conversation.attention ?? (conversation.isActive
-                    ? "Waiting means the terminal is quiet; it does not confirm task completion."
+                    ? "Idle means the terminal is quiet and you have seen it; it does not confirm task completion."
                     : "Select to return to this conversation."))
             }
             .padding(.horizontal, 12)

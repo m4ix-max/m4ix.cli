@@ -2,6 +2,16 @@ import AppKit
 import SwiftUI
 
 extension TerminalSession {
+    /// Could not start, or exited with an error. A stop you asked for, or
+    /// a clean exit, is not a failure.
+    @MainActor var hasFailed: Bool {
+        switch state {
+        case .failed: return true
+        case .exited(let code): return code.map { $0 != 0 } ?? false
+        default: return false
+        }
+    }
+
     /// The terminal has to be in front: a login, a failed start, a CLI too
     /// old for the composer, or a question or approval waiting there.
     @MainActor var needsTerminal: Bool {

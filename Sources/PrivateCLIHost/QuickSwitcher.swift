@@ -1,16 +1,17 @@
 import AppKit
 import SwiftUI
 
-/// One row of the ⌘K switcher: a conversation to open, or a project to
-/// work in.
+/// One row of the ⌘K switcher: a conversation to open, a project to work
+/// in, or a command to run.
 struct QuickSwitcherItem: Identifiable {
     enum Target {
         case conversation(SidebarConversation)
         case project(SidebarProject)
+        case command(QuickCommand)
     }
 
     enum Section: String {
-        case conversations = "Conversations", projects = "Projects", history = "History"
+        case commands = "Commands", conversations = "Conversations", projects = "Projects", history = "History"
     }
 
     let target: Target
@@ -20,6 +21,7 @@ struct QuickSwitcherItem: Identifiable {
         switch target {
         case .conversation(let conversation): return conversation.id.uuidString
         case .project(let project): return "project:" + project.id
+        case .command(let command): return "command:" + command.rawValue
         }
     }
 
@@ -33,6 +35,8 @@ struct QuickSwitcherItem: Identifiable {
         case .project(let project):
             return project.project.url.deletingLastPathComponent().path
                 .replacingOccurrences(of: FileManager.default.homeDirectoryForCurrentUser.path, with: "~")
+        case .command(let command):
+            return command.shortcut ?? "Command"
         }
     }
 
@@ -81,7 +85,8 @@ struct PointerIntent {
 @MainActor
 enum QuickSwitcherList {
     static func items(_ snapshot: SidebarSnapshot, query: String, onScreen: Set<UUID>,
-                      currentProject: String, limit: Int = 60) -> [QuickSwitcherItem] {
+                      currentProject: String, commands: [QuickCommand] = QuickCommand.allCases,
+                      limit: Int = 60) -> [QuickSwitcherItem] {
         let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
         func matches(_ text: String) -> Bool { terms.allSatisfy { text.localizedCaseInsensitiveContains($0) } }
         func ranked<Row>(_ rows: [Row], name: (Row) -> String, shown: (Row) -> Bool) -> [Row] {
@@ -93,7 +98,11 @@ enum QuickSwitcherList {
         let active = SidebarActivity.allCases.filter { $0 != .history }.flatMap { snapshot.conversations(in: $0) }
         // A project is listed for its own name or path, not for a match inside it.
         let projects = snapshot.projects.filter { !snapshot.isSearching || matches($0.project.path) }
-        var items = ranked(active, name: \.session.displayTitle, shown: { onScreen.contains($0.id) })
+        // A command is listed only when asked for by name, and then first:
+        // typing "shared" means the shared chat.
+        var items = terms.isEmpty ? [] : commands.filter { matches($0.rawValue) }
+            .map { QuickSwitcherItem(target: .command($0), section: .commands) }
+        items += ranked(active, name: \.session.displayTitle, shown: { onScreen.contains($0.id) })
             .map { QuickSwitcherItem(target: .conversation($0), section: .conversations) }
         items += ranked(projects, name: \.project.name, shown: { $0.id == currentProject })
             .map { QuickSwitcherItem(target: .project($0), section: .projects) }
@@ -288,6 +297,10 @@ private struct QuickSwitcherRow: View {
             Image(systemName: "folder")
                 .font(HostTheme.icon(.inline))
                 .foregroundStyle(HostTheme.graphite)
+        case .command:
+            Image(systemName: "command")
+                .font(HostTheme.icon(.inline))
+                .foregroundStyle(HostTheme.graphite)
         }
     }
 
@@ -295,13 +308,15 @@ private struct QuickSwitcherRow: View {
         switch item.target {
         case .conversation(let conversation): return conversation.session.displayTitle
         case .project(let project): return project.project.name
+        case .command(let command): return command.rawValue
         }
     }
 
     private var needsAttention: Bool {
         switch item.target {
-        case .conversation(let conversation): return conversation.activity == .attention
+        case .conversation(let conversation): return conversation.activity.asksForYou
         case .project(let project): return project.attentionCount > 0
+        case .command: return false
         }
     }
 }
@@ -324,11 +339,11 @@ private struct QuickSwitcherSearchField: NSViewRepresentable {
         field.focusRingType = .none
         field.font = HostTheme.serifNS(.name)
         field.textColor = HostTheme.inkNS
-        field.placeholderAttributedString = NSAttributedString(string: "Jump to a conversation or project",
+        field.placeholderAttributedString = NSAttributedString(string: "Jump to a conversation or project, or run a command",
             attributes: [.font: HostTheme.serifNS(.name), .foregroundColor: HostTheme.nsGraphite])
         field.cell?.usesSingleLineMode = true
         field.cell?.isScrollable = true
-        field.setAccessibilityLabel("Jump to a conversation or project")
+        field.setAccessibilityLabel("Jump to a conversation or project, or run a command")
         field.delegate = context.coordinator
         field.stringValue = text
         return field

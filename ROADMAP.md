@@ -11,11 +11,10 @@ Three items at most. One is added only when another leaves.
 
 1. Close the open runtime checks below at the installed app. Strike each as
    it passes, or drop the claim it supports.
-2. Publish a GitHub release once the 0.20 sweep is through: the calmer
-   interface and m4ix's own palette in 0.20.0, then the Active view sorted by
-   what you must do, the menu bar and ⌘K commands. The latest release is
-   0.11.1 from 2026-09-30, which predates Shared chat, Hermes, and the
-   replacement of the NoA palette.
+2. Publish 0.20.1 as a GitHub release: the calmer interface and m4ix's own
+   palette, the Active view sorted by what it asks of you, the menu bar and
+   ⌘K commands. The latest release is 0.11.1 from 2026-09-30, which predates
+   Shared chat, Hermes, and the replacement of the NoA palette.
 3. Check each CLI update before relying on it. Claude, Codex, and Hermes
    update every few days, and the app reads their screens and session logs,
    none of which is a documented format. The composer already refuses a

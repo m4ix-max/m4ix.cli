@@ -4,6 +4,56 @@ What each release changed and the evidence it was checked against, newest
 first. Notes for users are in `Packaging/RELEASE-NOTES.md`; requirements and
 the next work are in `ROADMAP.md`.
 
+## Active sorted by what it asks, the menu bar and ⌘K commands for 0.20.1
+
+Linear's agent queue, read from the app on this Mac, keeps three ways a
+session asks for you apart: needs your input, needs attention, and ready
+for you. Active had one group for the first and third and none for
+failure. It now has Needs you, Failed, Ready, Working, Queued and Idle.
+
+Needs you comes from the screen, through the same reading that stops the
+composer typing into a menu, so it holds until the question is answered,
+seen or not. A background session used to be read only while it held a
+queued prompt; it is now read once a second while it holds attention or
+a question, a screen read for those sessions only. Failed comes from the
+exit, Could not start or a non-zero code. It raises attention once, with a
+notification when the app is in the background, and a session seen once
+joins History for good. A stop you asked for, or a clean exit, never
+counts. The plan had Idle folded under a count; it is a plain group,
+because a fold would hide the conversation on screen whenever it is quiet.
+
+While the pointer rests on the Active list, rows keep the places they had
+when it arrived. A row whose state changes shows its new status where it
+stands, a new row joins the end of its group, and a row that ended
+leaves. When the pointer leaves, the list regroups in one 250 ms move, the
+only animation besides hover. The move broke a render test in two runs:
+the helper captured 120 ms after a change, mid-move, and read only the
+wordmark. Renders now wait for the move to finish.
+
+The menu bar held no commands. It now has File, View, Go and Session,
+listing every shortcut, with ⌘1 to ⌘3 for the providers and ⌃⌘S for the
+sidebar, which are new. The window's own buttons still take their keys
+first and ⌘K still goes through its key monitor, so the menus are the
+legend and a second way in. The window registers its actions with
+HostCommands when it appears, because the menus cannot reach view state;
+the app has one window. Tooltips give shortcuts in one form, "(⌘N)". ⌘K
+runs a command named in the query, listed first with its shortcut, and
+lists none when nothing is typed. The handoff form moved from an inline
+closure into one method that the toolbar and the commands share.
+
+New tests cover a question, a failure and a clean exit from fixture CLIs
+out of view; the held order; and commands in the switcher. The path where
+seeing a failure clears it runs only when the test runner is the active
+app, because a mark clears only while the app is in front; the
+classification of a seen failure is asserted either way. The menu items
+themselves were not driven by tests. The full suite ran 183 tests, with
+four opt-in skips and no failures, in each of the last two runs. In one
+earlier run, testQueuedQuestionShortcutReachesThePTYWithoutSubmittingTheForm
+found no question on screen just after the form opened; it builds its own
+session and view, touches nothing this release changed, and passed four
+runs of four in its suite. The launcher checks and the release build
+passed. Version 0.20.1 (67) was not packaged or installed.
+
 ## A calmer interface and m4ix's palette for 0.20.0
 
 This release follows a study of Linear's design on 2026-12-01: a video with

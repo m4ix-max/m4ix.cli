@@ -24,9 +24,9 @@ final class ProjectSidebarTests: XCTestCase {
             attention: [attention.id: "", restored.id: "Old notification", stopped.id: "Old notification"])
 
         XCTAssertEqual(snapshot.activeCount, 3)
-        XCTAssertEqual(snapshot.conversations(in: .attention).map(\.id), [attention.id])
+        XCTAssertEqual(snapshot.conversations(in: .ready).map(\.id), [attention.id])
         XCTAssertEqual(snapshot.conversations(in: .queued).map(\.id), [queued.id])
-        XCTAssertEqual(snapshot.conversations(in: .waiting).map(\.id), [waiting.id])
+        XCTAssertEqual(snapshot.conversations(in: .idle).map(\.id), [waiting.id])
         XCTAssertEqual(Set(snapshot.conversations(in: .history).map(\.id)), [restored.id, stopped.id])
         XCTAssertEqual(snapshot.projects.map { $0.active.count }, [2, 1])
         XCTAssertEqual(snapshot.projects.map(\.attentionCount), [0, 1])
@@ -125,9 +125,74 @@ final class ProjectSidebarTests: XCTestCase {
         _ = session.updateActivity(now: Date())
         XCTAssertEqual(SidebarActivity.classify(session, attention: nil), .working)
         _ = session.updateActivity(now: Date().addingTimeInterval(4))
-        XCTAssertEqual(SidebarActivity.classify(session, attention: nil), .waiting)
-        XCTAssertEqual(SidebarActivity.classify(session, attention: "Approval needed"), .attention)
+        XCTAssertEqual(SidebarActivity.classify(session, attention: nil), .idle)
+        XCTAssertEqual(SidebarActivity.classify(session, attention: "Approval needed"), .ready,
+                       "Without a question on screen, a turn that asks is ready")
         XCTAssertEqual(session.projectPath, fixture.projects[0].path)
+    }
+
+    func testActiveSortsAQuestionFromAFailureAndKeepsACleanExitInHistory() async throws {
+        let fixture = try SidebarFixture()
+        defer { fixture.cleanUp() }
+        let model = fixture.model
+        let asking = model.currentWorkspace.createConversation(for: .claude, title: "Asks a question")
+        let failing = model.currentWorkspace.createConversation(for: .codex, title: "Exits with an error")
+        let finishing = model.currentWorkspace.createConversation(for: .hermes, title: "Exits cleanly")
+        model.openWorkspace(fixture.projects[1])
+        let sessions = [asking, failing, finishing]
+        for session in sessions { session.launch(.run, in: fixture.projects[0]) }
+        try await waitUntil { sessions.allSatisfy { $0.terminal.activity.outputAge() != nil } }
+
+        asking.terminal.send(txt: "menu\r")
+        failing.terminal.send(txt: "fail\r")
+        finishing.terminal.send(txt: "done\r")
+        try await waitUntil { if case .exited(3) = failing.state { return true }; return false }
+        try await waitUntil { if case .exited(0) = finishing.state { return true }; return false }
+        // A real question arrives with the CLI's notification, which is what
+        // has a background session read again.
+        try await waitUntil { CLIPrompt.liveScreen(of: asking.terminal).contains { $0.contains("Trust this folder") } }
+        asking.terminal.feed(text: "\u{1b}]777;notify;Claude Code;Permission needed\u{07}")
+        func activity(_ session: TerminalSession) -> SidebarActivity {
+            SidebarActivity.classify(session, attention: model.attentionMessage(for: session))
+        }
+        try await waitUntil { model.updateAttention(); return activity(asking) == .needsYou }
+        XCTAssertEqual(activity(failing), .failed, "A failure out of view stays in Active")
+        XCTAssertEqual(activity(finishing), .history, "A clean exit is not a failure")
+        XCTAssertTrue(SidebarActivity.needsYou.asksForYou && SidebarActivity.failed.asksForYou
+                      && SidebarActivity.ready.asksForYou && !SidebarActivity.idle.asksForYou)
+
+        XCTAssertEqual(SidebarActivity.classify(failing, attention: nil), .history, "Seen, a failure joins History")
+        // A mark clears only while the app is in front, as a person looking
+        // would have it; a test runner in the background cannot look.
+        if NSApp.isActive {
+            model.selectLiveSession(failing)
+            model.clearVisibleAttention()
+            model.updateAttention()
+            XCTAssertEqual(activity(failing), .history, "and is not raised again")
+        }
+        XCTAssertEqual(activity(asking), .needsYou, "A question on screen still needs you")
+    }
+
+    func testRowsHoldTheirPlacesWhileThePointerRestsOnTheSidebar() {
+        let atlas = ProjectRecord(path: "/work/Atlas")
+        let first = TerminalSession(agent: .claude, projectPath: atlas.path, title: "First")
+        let second = TerminalSession(agent: .codex, projectPath: atlas.path, title: "Second")
+        func snapshot(_ sessions: [TerminalSession], attention: [UUID: String] = [:]) -> SidebarSnapshot {
+            SidebarSnapshot(projects: [atlas], sessions: sessions, profileID: "default", attention: attention)
+        }
+        let before = snapshot([first, second])
+        let rested = SidebarOrder(before)
+        let arrived = TerminalSession(agent: .hermes, projectPath: atlas.path, title: "Arrived")
+        let later = snapshot([first, second, arrived], attention: [second.id: ""])
+
+        XCTAssertEqual(later.conversations(in: .ready).map(\.id), [second.id], "Live, its turn moved it to Ready")
+        XCTAssertTrue(later.conversations(in: .ready, holding: rested).isEmpty,
+                      "Held, it stays where the pointer found it")
+        XCTAssertEqual(later.conversations(in: .idle, holding: rested).map(\.id),
+                       before.conversations(in: .idle).map(\.id) + [arrived.id],
+                       "Held rows keep their order and a new row joins the end")
+        XCTAssertEqual(later.conversations(in: .idle, holding: nil).map(\.id),
+                       later.conversations(in: .idle).map(\.id), "Released, the live order returns")
     }
 
     func testRenderedRowDropsQueuedStatusWhenItsSessionStarts() async throws {
@@ -157,7 +222,7 @@ final class ProjectSidebarTests: XCTestCase {
         try await waitUntil { session.terminal.activity.outputAge() != nil }
         let running = try await render(view, named: "sidebar-transition-running")
         let text = try visibleText(running)
-        XCTAssertTrue(text.contains("WAITING"), text)
+        XCTAssertTrue(text.contains("IDLE"), text)
         XCTAssertFalse(text.contains("QUEUED"), "The row must update along with its section heading: \(text)")
     }
 
@@ -237,6 +302,7 @@ final class ProjectSidebarTests: XCTestCase {
                 switch item.target {
                 case .conversation(let conversation): return conversation.session.displayTitle
                 case .project(let project): return project.project.name
+                case .command(let command): return command.rawValue
                 }
             }
         }
@@ -249,6 +315,23 @@ final class ProjectSidebarTests: XCTestCase {
                                          "Navigation decisions"],
                        "A title match leads, and a project is listed for its own path only")
         XCTAssertTrue(names("unmatched").isEmpty)
+    }
+
+    func testSwitcherRunsCommandsOnlyWhenAskedForByName() {
+        let atlas = ProjectRecord(path: "/work/Atlas")
+        let session = TerminalSession(agent: .claude, projectPath: atlas.path, title: "Shared chat notes")
+        func list(_ query: String) -> [QuickSwitcherItem] {
+            let snapshot = SidebarSnapshot(projects: [atlas], sessions: [session], profileID: "default",
+                                           attention: [:], query: query)
+            return QuickSwitcherList.items(snapshot, query: query, onScreen: [], currentProject: atlas.path)
+        }
+        XCTAssertFalse(list("").contains { $0.section == .commands }, "Nothing typed lists no commands")
+        let shared = list("shared")
+        XCTAssertEqual(shared.first?.section, .commands)
+        XCTAssertEqual(shared.first?.id, "command:" + QuickCommand.sharedChat.rawValue, "The command asked for leads")
+        XCTAssertTrue(shared.contains { $0.section == .conversations }, "A conversation that matches follows it")
+        XCTAssertEqual(list("workflows").first?.shownDetail, "⌘⇧K", "A command names its shortcut")
+        XCTAssertFalse(list("atlas").contains { $0.section == .commands })
     }
 
     func testSwitcherHighlightStaysWithItsRowWhenTheListResorts() {
@@ -290,8 +373,8 @@ final class ProjectSidebarTests: XCTestCase {
         let snapshot = SidebarSnapshot(projects: [atlas], sessions: [session], profileID: "default", attention: [:])
         let items = QuickSwitcherList.items(snapshot, query: "", onScreen: [], currentProject: "/elsewhere")
         XCTAssertEqual(items.first { $0.detailIsPath }?.shownDetail, "/Work/Client Files")
-        XCTAssertEqual(items.first { !$0.detailIsPath }?.shownDetail, "ATLAS · CODEX · WAITING")
-        XCTAssertEqual(items.first { !$0.detailIsPath }?.detail, "Atlas · Codex · Waiting", "Spoken as written")
+        XCTAssertEqual(items.first { !$0.detailIsPath }?.shownDetail, "ATLAS · CODEX · IDLE")
+        XCTAssertEqual(items.first { !$0.detailIsPath }?.detail, "Atlas · Codex · Idle", "Spoken as written")
     }
 
     func testOnlyCommandKTogglesTheSwitcherAndNeverBehindASheet() async throws {
@@ -464,7 +547,8 @@ final class ProjectSidebarTests: XCTestCase {
 
     @discardableResult
     private func render(_ view: NSView, named name: String) async throws -> NSBitmapImageRep {
-        try await Task.sleep(nanoseconds: 120_000_000)
+        // Let a regroup's move finish, so the render shows where rows settle.
+        try await Task.sleep(nanoseconds: UInt64((HostTheme.Motion.move + 0.12) * 1_000_000_000))
         view.layoutSubtreeIfNeeded()
         let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: bitmap)
@@ -518,6 +602,11 @@ private final class SidebarFixture {
         done
         printf 'Sidebar fixture ready\n'
         IFS= read -r input
+        if [[ "$input" == fail ]]; then exit 3; fi
+        if [[ "$input" == menu ]]; then
+            printf '\033[2J\033[HTrust this folder?\r\n❯ No, exit\r\n  Yes, trust it\r\nEnter to confirm · Esc to cancel'
+            IFS= read -r input
+        fi
         """#.utf8).write(to: executable)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
         for key in overrideKeys { setenv(key, executable.path, 1) }

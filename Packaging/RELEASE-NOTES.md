@@ -1,3 +1,20 @@
+# m4ix.CLI 0.20.1
+
+Active now sorts conversations by what they ask of you. Needs you holds a
+session with a question or approval on screen until you answer it.
+Failed holds one that could not start or exited with an error until you
+have seen it; before, it slipped into History unmarked. Ready is a turn
+that ended while you were away, and Idle one you have seen. A stop you
+asked for, or a clean exit, still goes straight to History.
+
+While the pointer rests on the sidebar, rows keep their places, so nothing
+moves under it. When the pointer leaves, they regroup in one short move.
+
+The menu bar lists every shortcut, under File, View, Go and Session. ⌘1,
+⌘2 and ⌘3 choose Claude, Codex and Hermes, and ⌃⌘S shows or hides the
+sidebar. Tooltips name their shortcuts. In ⌘K, typing a command's name,
+such as shared chat or workflows, runs it.
+
 # m4ix.CLI 0.20.0
 
 A calmer window. The toolbar keeps eight controls: the sidebar, the

@@ -449,7 +449,10 @@ private struct SessionControlRow: View {
             HStack {
                 Text(session.pendingResumeID != nil && session.state == .idle
                      ? (session.isPaused ? "Paused" : "Restored") : session.state.description)
-                if attention != nil { Text("Your turn").foregroundStyle(.orange) }
+                if attention != nil {
+                    Text(SidebarActivity.classify(session, attention: attention).title)
+                        .foregroundStyle(HostTheme.ink)
+                }
                 if session.state.isRunning, !HostHealth.isProcessAlive(session.terminal.process.shellPid) { Text("Process no longer responds").foregroundStyle(.red) }
                 Spacer()
                 if let resources { Text(resources).font(.caption) }

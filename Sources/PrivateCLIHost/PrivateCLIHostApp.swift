@@ -993,8 +993,11 @@ final class HostModel: ObservableObject {
             preferences.set(data, forKey: "PrivateCLIHostSidebarNavigation")
         }
     }
-    /// Live sessions that finished a turn or asked for input while out of
-    /// view, with the CLI's message when it sent one.
+    /// Sessions whose failure has already been raised, so seeing one and
+    /// clearing its mark sends it to History for good.
+    private var failuresNoticed: Set<UUID> = []
+    /// Live sessions that finished a turn, asked for input or failed while
+    /// out of view, with the CLI's message when it sent one.
     @Published private(set) var attention: [UUID: String] = [:] {
         didSet { AttentionNotifier.setBadge(attention.count) }
     }
@@ -1379,8 +1382,15 @@ final class HostModel: ObservableObject {
         }
         for workspace in workspaces.values {
             for session in workspace.allLiveSessions {
-                if session.hasQueuedPrompt && !visible.contains(where: { $0.id == session.id }) {
+                // A background session is read again when it waits on a
+                // queued prompt, or asks for you, so the sidebar can tell a
+                // question on screen from a turn that simply ended.
+                if !visible.contains(where: { $0.id == session.id }),
+                   session.hasQueuedPrompt || attention[session.id] != nil || session.terminalResponseRequest != nil {
                     session.refreshPromptReadiness()
+                }
+                if session.hasFailed, failuresNoticed.insert(session.id).inserted {
+                    raiseAttention(session, message: session.state.description, source: "failed")
                 }
                 if session.updateActivity(now: now) {
                     raiseAttention(session, message: nil, source: "turn_ended")
@@ -2279,7 +2289,7 @@ private struct WorkspaceBar: View {
             }
             .buttonStyle(HoverButtonStyle())
             .accessibilityLabel(sidebarVisible ? "Hide sidebar" : "Show sidebar")
-            .help(sidebarVisible ? "Hide sidebar" : "Show sidebar")
+            .help(sidebarVisible ? "Hide sidebar (⌃⌘S)" : "Show sidebar (⌃⌘S)")
             .padding(.trailing, HostTheme.spacing16)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -2328,7 +2338,8 @@ private struct WorkspaceBar: View {
                     }
                     .buttonStyle(HoverButtonStyle())
                     .accessibilityLabel(agent.title)
-                    .help(model.selected == agent ? "Using \(agent.title)" : "Switch to \(agent.title)")
+                    .help((model.selected == agent ? "Using \(agent.title)" : "Switch to \(agent.title)")
+                          + " (⌘\((Agent.allCases.firstIndex(of: agent) ?? 0) + 1))")
                     .accessibilityAddTraits(model.selected == agent ? [.isSelected] : [])
                 }
             }
@@ -2618,25 +2629,7 @@ struct HostView: View {
                     onToggleSidebar: { sidebarVisible.toggle() },
                     onNewConversation: { _ = model.startNewConversation() },
                     onLogin: model.showLogin,
-                    onHandoff: {
-                        let session = model.currentSession
-                        let directory = model.workingDirectory
-                        let profile = model.selectedProfileID
-                        let excerpt = CLIPrompt.liveScreen(of: session.terminal).joined(separator: "\n")
-                        let records = model.verification.records
-                        let store = model.projectContextStore
-                        Task {
-                            do {
-                                let notes = try await store.load(path: directory.path)
-                                let context = await Task.detached(priority: .utility) {
-                                    HandoffEvidence.build(project: directory, notes: notes, checks: records, terminal: excerpt)
-                                }.value
-                                guard model.workingDirectory == directory, model.selectedProfileID == profile else { return }
-                                handoffDraft = HandoffDraft(source: session.agent.title, target: session.agent == .claude ? "Codex" : "Claude",
-                                    projectPath: directory.path, context: context, profileID: profile)
-                            } catch { model.operationError = error.localizedDescription }
-                        }
-                    },
+                    onHandoff: prepareHandoff,
                     onProjectTools: { projectToolsRequest = ProjectToolsRequest(directory: model.workingDirectory) },
                     onProductionTools: { showingProductionTools = true },
                     onSharedChat: { dictation.finish(); showingSharedChat = true },
@@ -2767,6 +2760,12 @@ struct HostView: View {
             model.refreshHistory()
             model.startPeriodicWork()
             model.switcherShortcut.install()
+            let commands = HostCommands.shared
+            commands.perform = { perform($0) }
+            commands.toggleSidebar = { sidebarVisible.toggle() }
+            commands.showChat = { showCLIInput = false; requestPromptFocus() }
+            commands.toggleSwitcher = { model.showsSwitcher.toggle() }
+            commands.selectProvider = { model.selected = $0 }
             dictation.monitorCapsLock { toggleDictation(for: model.currentSession) }
             if let report = smokeReport {
                 Task { await PackagedSmoke.run(model: model, report: URL(fileURLWithPath: report)) }
@@ -2792,6 +2791,44 @@ struct HostView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             HostDiagnostics.record("app_quitting")
+        }
+    }
+
+    /// Opens the handoff form for the conversation on screen, with the
+    /// project's notes, recorded checks and the terminal screen as context.
+    private func prepareHandoff() {
+        let session = model.currentSession
+        let directory = model.workingDirectory
+        let profile = model.selectedProfileID
+        let excerpt = CLIPrompt.liveScreen(of: session.terminal).joined(separator: "\n")
+        let records = model.verification.records
+        let store = model.projectContextStore
+        Task {
+            do {
+                let notes = try await store.load(path: directory.path)
+                let context = await Task.detached(priority: .utility) {
+                    HandoffEvidence.build(project: directory, notes: notes, checks: records, terminal: excerpt)
+                }.value
+                guard model.workingDirectory == directory, model.selectedProfileID == profile else { return }
+                handoffDraft = HandoffDraft(source: session.agent.title, target: session.agent == .claude ? "Codex" : "Claude",
+                    projectPath: directory.path, context: context, profileID: profile)
+            } catch { model.operationError = error.localizedDescription }
+        }
+    }
+
+    /// Runs a command from the menu bar or the switcher, as its toolbar or
+    /// menu control would.
+    private func perform(_ command: QuickCommand) {
+        let available = model.isCurrentProjectAvailable
+        switch command {
+        case .newConversation: if available { _ = model.startNewConversation() }
+        case .sideBySide: model.setSideBySide(!model.showsSideBySide)
+        case .sharedChat: if available { dictation.finish(); showingSharedChat = true }
+        case .projectTools: if available { projectToolsRequest = ProjectToolsRequest(directory: model.workingDirectory) }
+        case .workspaceTools: showingProductionTools = true
+        case .terminal: focusTerminal()
+        case .logIn: if available { model.showLogin() }
+        case .handOff: if model.currentSession.hostsConversation { prepareHandoff() }
         }
     }
 
@@ -2927,14 +2964,16 @@ struct HostView: View {
     /// Opens a switcher row as the sidebar would, then hands the keyboard
     /// back to the conversation.
     private func openFromSwitcher(_ target: QuickSwitcherItem.Target) {
+        model.showsSwitcher = false
         switch target {
         case .conversation(let conversation):
             model.selectLiveSession(conversation.session)
         case .project(let group):
             model.selectProject(group.project)
             model.sidebarNavigation.expandedProjects.insert(group.id)
+        case .command(let command):
+            perform(command)
         }
-        model.showsSwitcher = false
     }
 
     /// The keyboard goes back where it was when the switcher closes: the
@@ -3061,8 +3100,6 @@ private struct PrivateCLIHostApp: App {
         Window("m4ix.CLI", id: "main") {
             HostView(appDelegate: appDelegate)
         }
-        .commands {
-            CommandGroup(replacing: .newItem) {}
-        }
+        .commands { HostMenuCommands() }
     }
 }
