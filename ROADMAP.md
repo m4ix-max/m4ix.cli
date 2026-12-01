@@ -58,6 +58,8 @@ exercised by use and not listed. These are not:
 
 ## Software delivery
 
+- Carry one papercut fix in every release, an hour of work at most, and name it in the release notes. A reported bug goes ahead of the next feature.
+- Show every visible change as before and after renders from the preview harness (`M4IX_UI_PREVIEW_DIR`).
 - Run Swift, launcher, and release build checks in GitHub CI.
 - Separate packaging from installation; produce reproducible versioned artifacts.
 - Verify the actual packaged app with both providers, including images, handoffs, restoration, and shutdown.
