@@ -52,7 +52,10 @@ earlier run, testQueuedQuestionShortcutReachesThePTYWithoutSubmittingTheForm
 found no question on screen just after the form opened; it builds its own
 session and view, touches nothing this release changed, and passed four
 runs of four in its suite. The launcher checks and the release build
-passed. Version 0.20.1 (67) was not packaged or installed.
+passed. On 2026-12-01 the packaged 0.20.1 (67) was installed as
+~/Applications/m4ix.CLI.app, replacing 0.19.4, which is kept under the
+install backups, and the running app was offered Restart to update. The
+installed app itself has not yet been checked by use.
 
 ## A calmer interface and m4ix's palette for 0.20.0
 
