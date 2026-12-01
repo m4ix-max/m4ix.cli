@@ -319,7 +319,8 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
         terminal.lineSpacing = 1.3
         terminal.nativeForegroundColor = HostTheme.terminalForeground
         terminal.nativeBackgroundColor = HostTheme.terminalBackground
-        terminal.caretColor = HostTheme.nsSignal
+        // Lime is kept for what needs you; the cursor is the terminal's own ink.
+        terminal.caretColor = HostTheme.terminalForeground
         terminal.bellStyle = .none
         hideCaret()
 
@@ -2137,13 +2138,16 @@ private struct PromptBar: View {
     let onSubmit: (String, [PromptImage]) -> Bool
     let onRecover: (PromptRecovery) -> Void
     let onTerminal: () -> Void
+    /// The person chose the terminal for this pane.
+    let showsTerminalByChoice: Bool
+    let onShowChat: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             if let recovery = session.promptRecovery {
                 HStack {
                     Text("Prompt delivery was interrupted. Check the terminal before resending.")
-                        .font(.callout).foregroundStyle(HostTheme.ink)
+                        .font(HostTheme.prose(.body)).foregroundStyle(HostTheme.ink)
                     Spacer()
                     Button("Restore draft") { onRecover(recovery); session.clearPromptRecovery() }
                     Button("Dismiss") { session.clearPromptRecovery() }
@@ -2170,6 +2174,10 @@ private struct PromptBar: View {
             onDictate: onDictate,
             onActivate: onActivate,
             onTerminal: onTerminal,
+            isShowingTerminal: showsTerminalByChoice || session.needsTerminal,
+            terminalIsRequired: session.needsTerminal,
+            hasQueuedQuestions: session.hasQueuedQuestions,
+            onShowChat: onShowChat,
             onSubmit: onSubmit
         )
         }
@@ -2207,16 +2215,16 @@ private struct PaneHeader: View {
             HStack(spacing: HostTheme.spacing8) {
                 PixelMark(sprite: session.agent.mark, color: isActive ? HostTheme.ink : HostTheme.graphite)
                 Text(session.agent.title.uppercased())
-                    .font(HostTheme.utility(11, medium: true))
+                    .font(HostTheme.utility(.small, medium: true))
                     .foregroundStyle(isActive ? HostTheme.ink : HostTheme.graphite)
                     .fixedSize()
                 Text(title)
-                    .font(.system(size: 11))
+                    .font(HostTheme.prose(.caption))
                     .foregroundStyle(HostTheme.graphite)
                     .lineLimit(1)
                 Spacer(minLength: HostTheme.spacing8)
                 Text(status)
-                    .font(HostTheme.utility(10))
+                    .font(HostTheme.utility(.small))
                     .tracking(0.2)
                     .foregroundStyle(HostTheme.graphite)
                     .fixedSize()
@@ -2264,7 +2272,7 @@ private struct WorkspaceBar: View {
         HStack(alignment: .center, spacing: 0) {
             Button(action: onToggleSidebar) {
                 Image(systemName: "sidebar.left")
-                    .font(.system(size: 17, weight: .regular))
+                    .font(HostTheme.icon(.toolbar))
                     .foregroundStyle(HostTheme.ink)
                     .frame(width: 40, height: 44)
                     .contentShape(Rectangle())
@@ -2276,12 +2284,12 @@ private struct WorkspaceBar: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(model.workingDirectory.lastPathComponent)
-                    .font(HostTheme.serif(compact ? 18 : 21))
+                    .font(HostTheme.serif(.name))
                     .foregroundStyle(HostTheme.ink)
                     .lineLimit(1)
                     .help(model.workingDirectory.path)
                 Text("\(model.production.name(for: model.selectedProfileID)) · \(session.hostsConversation ? session.displayTitle : "New conversation")")
-                    .font(.system(size: 11))
+                    .font(HostTheme.prose(.caption))
                     .foregroundStyle(HostTheme.graphite)
                     .lineLimit(1)
             }
@@ -2299,7 +2307,7 @@ private struct WorkspaceBar: View {
                                 Text(agent.title.uppercased())
                                     .lineLimit(1)
                                     .fixedSize(horizontal: true, vertical: false)
-                                    .font(HostTheme.utility(12, medium: true))
+                                    .font(HostTheme.utility(.large, medium: true))
                                     .foregroundStyle(tint)
                             }
                             if model.selected != agent,
@@ -2328,7 +2336,7 @@ private struct WorkspaceBar: View {
 
             Button { model.setSideBySide(!model.showsSideBySide) } label: {
                 Image(systemName: model.showsSideBySide ? "rectangle.split.2x1.fill" : "rectangle.split.2x1")
-                    .font(.system(size: 15))
+                    .font(HostTheme.icon(.toolbar))
                     .foregroundStyle(model.showsSideBySide ? HostTheme.ink : HostTheme.graphite)
                     .frame(width: 36, height: 44)
                     .contentShape(Rectangle())
@@ -2342,17 +2350,6 @@ private struct WorkspaceBar: View {
 
             ModelEffortMenu(model: model, session: session, compact: compact)
                 .padding(.trailing, 8)
-
-            if !compact {
-                Button(action: onSharedChat) {
-                    Image(systemName: "bubble.left.and.bubble.right").font(.system(size: 15))
-                        .frame(width: 36, height: 44)
-                }
-                .buttonStyle(HoverButtonStyle())
-                .accessibilityLabel("Shared chat with Claude and Codex")
-                .help("Talk with Claude and Codex in one shared discussion")
-                .disabled(!model.isCurrentProjectAvailable)
-            }
 
             Menu {
                 Text("\(model.selected.title) · \(activityTitle)")
@@ -2369,12 +2366,18 @@ private struct WorkspaceBar: View {
                 Button("Terminal controls", action: onTerminal)
             } label: {
                 HStack(spacing: 6) {
-                    Circle().fill(session.isWorking ? HostTheme.signal : HostTheme.graphite).frame(width: 5, height: 5)
-                    Text(activityTitle).font(.system(size: 11))
+                    // A menu label draws text and symbols but not shapes, so
+                    // the dot is a symbol. Side by side, each pane header
+                    // names its own status and the dot stands alone.
+                    Image(systemName: session.isWorking ? "circle.fill" : "circle")
+                        .font(HostTheme.icon(.inline))
+                        .imageScale(.small)
+                    if !model.showsSideBySide { Text(activityTitle) }
                     if session.backgroundTerminalCount > 0 {
-                        Text("· \(session.backgroundTerminalCount)").font(.system(size: 11))
+                        Text("· \(session.backgroundTerminalCount)")
                     }
                 }
+                .font(HostTheme.prose(.caption))
                 .foregroundStyle(HostTheme.graphite)
                 .padding(.horizontal, 10)
             }
@@ -2384,38 +2387,25 @@ private struct WorkspaceBar: View {
             .help("\(model.selected.title) · \(activityTitle)\(session.accountStatus.isEmpty ? "" : " · \(session.accountStatus)")")
             .padding(.trailing, 8)
 
-            Button(action: onProjectTools) {
-                Image(systemName: "square.stack.3d.up")
-                    .font(.system(size: 17))
-                    .foregroundStyle(HostTheme.ink)
-                    .frame(width: 44, height: 44)
-            }
-            .buttonStyle(HoverButtonStyle())
-            .help("Project brief, tasks, and Git workspaces")
-            .accessibilityLabel("Project tools")
-            .disabled(!model.isCurrentProjectAvailable)
-            .padding(.trailing, HostTheme.spacing8)
-
-            Button(action: onProductionTools) {
-                Image(systemName: "slider.horizontal.3").font(.system(size: 17)).frame(width: 36, height: 44)
-            }.buttonStyle(HoverButtonStyle()).help("Changes, checks, workflows, and app controls")
-                .accessibilityLabel("Workspace tools").keyboardShortcut("k", modifiers: [.command, .shift])
-
+            // The one way to start, besides ⌘N. Quiet: lime is kept for
+            // what needs you.
             Button(action: onNewConversation) {
-                HStack(spacing: 9) {
+                HStack(spacing: 8) {
                     Image(systemName: "plus")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(HostTheme.icon(.inline, weight: .semibold))
                     if !compact {
-                        Text("NEW CONVERSATION")
-                            .font(HostTheme.utility(11, medium: true))
+                        Text("NEW")
+                            .font(HostTheme.utility(.small, medium: true))
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                     }
                 }
-                .foregroundStyle(HostTheme.onSignal)
-                .padding(.horizontal, HostTheme.spacing16)
+                .foregroundStyle(HostTheme.ink)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(HostTheme.paperDeep, in: RoundedRectangle(cornerRadius: HostTheme.controlRadius))
                 .frame(height: 44)
-                .background(HostTheme.signal, in: RoundedRectangle(cornerRadius: HostTheme.controlRadius))
+                .contentShape(Rectangle())
             }
             .buttonStyle(HoverButtonStyle())
             .disabled(!model.isCurrentProjectAvailable)
@@ -2442,7 +2432,9 @@ private struct WorkspaceBar: View {
                 }
                 Divider()
                 Button("Project brief, tasks, and workspaces…", action: onProjectTools)
+                    .disabled(!model.isCurrentProjectAvailable)
                 Button("Changes, checks, and workflows…", action: onProductionTools)
+                    .keyboardShortcut("k", modifiers: [.command, .shift])
                 Menu("Account profile") {
                     ForEach(model.production.profiles) { profile in
                         Button(profile.name + (model.selectedProfileID == profile.id ? " ✓" : "")) { model.selectProfile(profile.id) }
@@ -2456,19 +2448,19 @@ private struct WorkspaceBar: View {
                 Button("Show diagnostics in Finder") { HostDiagnostics.revealInFinder() }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(HostTheme.icon(.toolbar, weight: .medium))
                     .foregroundStyle(HostTheme.ink)
                     .frame(width: 40, height: 44)
                     .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton)
             .accessibilityLabel("More session actions")
-            .help("Session actions")
+            .help("Shared chat, project tools, account and more")
         }
-        .frame(height: 68)
+        .frame(height: HostTheme.barHeight)
         .padding(.horizontal, HostTheme.spacing24)
         }
-        .frame(height: 68)
+        .frame(height: HostTheme.barHeight)
         .background(HostTheme.paper)
         .overlay(alignment: .bottom) {
             Rectangle().fill(HostTheme.borderSubtle).frame(height: HostTheme.hairlineWidth)
@@ -2534,8 +2526,8 @@ private struct ModelEffortMenu: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "cpu").font(.system(size: 12))
-                if !compact { Text(summary(choice)).font(.system(size: 11)).lineLimit(1) }
+                Image(systemName: "cpu").font(HostTheme.icon(.inline))
+                if !compact { Text(summary(choice)).font(HostTheme.prose(.caption)).lineLimit(1) }
             }
             .foregroundStyle(HostTheme.graphite)
             .padding(.horizontal, 10)
@@ -2653,7 +2645,7 @@ struct HostView: View {
                 )
                 if let update = model.readyUpdate {
                     HStack {
-                        Text("m4ix.CLI \(update.version) is ready").font(.caption)
+                        Text("m4ix.CLI \(update.version) is ready").font(HostTheme.prose(.caption))
                         Spacer()
                         Button(model.isPreparingUpdate ? "Preparing…" : "Restart to update") {
                             if model.restartInterruptsWork { showingRestartConfirmation = true }
@@ -2666,7 +2658,7 @@ struct HostView: View {
                 }
                 if !production.drafts.isEmpty {
                     HStack {
-                        Text("\(production.drafts.count) saved draft\(production.drafts.count == 1 ? "" : "s")").font(.caption)
+                        Text("\(production.drafts.count) saved draft\(production.drafts.count == 1 ? "" : "s")").font(HostTheme.prose(.caption))
                         Spacer()
                         Button("Review recovery") { showingProductionTools = true }
                     }.padding(.horizontal, 24).padding(.vertical, 4)
@@ -2897,7 +2889,13 @@ struct HostView: View {
                     }
                     persistDraft(key: key, session: session)
                 },
-                onTerminal: { focusTerminal(for: agent) }
+                onTerminal: { focusTerminal(for: agent) },
+                showsTerminalByChoice: showCLIInput && isActive,
+                onShowChat: {
+                    activate(agent)
+                    showCLIInput = false
+                    requestPromptFocus(agent)
+                }
             )
             .id(key)
         }
@@ -2916,10 +2914,10 @@ struct HostView: View {
 
     private func compatibilityBanner(_ session: TerminalSession) -> some View {
         HStack {
-            Text(session.compatibility.message).font(.callout)
+            Text(session.compatibility.message).font(HostTheme.prose(.body))
             Spacer()
             Button("Use terminal") { focusTerminal(for: session.agent) }
-        }.padding(10).background(HostTheme.signal.opacity(0.25))
+        }.padding(10).background(HostTheme.paperDeep)
     }
 
     private func requestPromptFocus(_ agent: Agent? = nil) {

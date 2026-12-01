@@ -1,6 +1,17 @@
 import AppKit
 import SwiftUI
 
+extension TerminalSession {
+    /// The terminal has to be in front: a login, a failed start, a CLI too
+    /// old for the composer, or a question or approval waiting there.
+    @MainActor var needsTerminal: Bool {
+        if !compatibility.usesComposer || terminalResponseRequest != nil { return true }
+        if case .running(.login) = state { return true }
+        if case .failed = state { return true }
+        return false
+    }
+}
+
 struct SessionConversationView: View {
     @ObservedObject var session: TerminalSession
     @Binding var showTerminal: Bool
@@ -17,42 +28,12 @@ struct SessionConversationView: View {
     private var conversationID: String? { session.activeConversationID ?? session.pendingResumeID }
     private static let release = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
 
-    var needsTerminal: Bool {
-        if !session.compatibility.usesComposer || session.terminalResponseRequest != nil { return true }
-        if case .running(.login) = session.state { return true }
-        if case .failed = session.state { return true }
-        return false
-    }
+    var isShowingTerminal: Bool { showTerminal || session.needsTerminal }
 
-    var isShowingTerminal: Bool { showTerminal || needsTerminal }
-
+    // No header band: the composer's keyboard button switches between chat
+    // and terminal, and its banner names a waiting question.
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Text(isShowingTerminal ? "TERMINAL" : "CHAT")
-                    .font(HostTheme.utility(11, medium: true)).foregroundStyle(HostTheme.graphite)
-                if session.terminalResponseRequest != nil {
-                    Text(session.hasQueuedQuestions ? "A question is waiting" : "Answer the request below")
-                        .font(.caption).foregroundStyle(HostTheme.graphite)
-                }
-                Spacer()
-                if session.hasQueuedQuestions {
-                    Button("Open questions") { onActivate(); session.openQueuedQuestions() }
-                        .buttonStyle(.borderless)
-                        .font(.caption)
-                        .accessibilityIdentifier("conversationOpenQuestions")
-                }
-                Button(isShowingTerminal ? "Show chat" : "Terminal controls") {
-                    onActivate()
-                    if isShowingTerminal { showTerminal = false; onPromptFocus() }
-                    else { onTerminal() }
-                }
-                .buttonStyle(.borderless)
-                .font(.caption)
-                .disabled(isShowingTerminal && needsTerminal)
-                .help(isShowingTerminal ? "Return to the conversation (⌘L)" : "Open native CLI controls (⌘⇧T)")
-            }.padding(.horizontal, 24).padding(.vertical, 10)
-            Divider()
             ZStack {
                 // Keep the PTY mounted and sized while chat is visible, so
                 // prompt delivery and terminal approval detection keep working.
@@ -91,7 +72,7 @@ struct SessionConversationView: View {
     /// terminal, so it shows its own.
     private var releaseLabel: some View {
         Text("(release \(Self.release))")
-            .font(.system(size: 9))
+            .font(HostTheme.prose(.caption))
             .foregroundStyle(Color(nsColor: NSColor(white: 0.42, alpha: 1)))
             .padding(.trailing, 24).padding(.bottom, 2)
             .allowsHitTesting(false)
@@ -105,11 +86,11 @@ struct SessionConversationView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             PixelMark(sprite: session.agent.mark, color: HostTheme.graphite)
                             Text(conversationID == nil ? "New conversation" : "Loading conversation…")
-                                .font(HostTheme.serif(24))
+                                .font(HostTheme.serif(.display))
                             if session.slotWait == nil {
                                 Text(conversationID == nil ? "Write below, or open Projects for earlier conversations."
                                     : "Your messages and replies will appear here.")
-                                    .font(.callout).foregroundStyle(HostTheme.graphite)
+                                    .font(HostTheme.prose(.body)).foregroundStyle(HostTheme.graphite)
                             }
                             if conversationID != nil, !transcript.foundFile {
                                 Button("View terminal output", action: onTerminal).buttonStyle(.borderless)
@@ -128,7 +109,7 @@ struct SessionConversationView: View {
                         .padding(.top, index == 0 ? 0 : (continues ? 12 : 28) as CGFloat).id(message.id)
                     }
                     if let error = transcript.error {
-                        Text(error).font(.callout).foregroundStyle(HostTheme.graphite).padding(.top, 28)
+                        Text(error).font(HostTheme.prose(.body)).foregroundStyle(HostTheme.graphite).padding(.top, 28)
                     }
                     if session.isWorking {
                         // The latest step says more than "working": Claude logs a
@@ -137,7 +118,7 @@ struct SessionConversationView: View {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
                             Text(latest?.title ?? "\(session.agent.title) is working…").lineLimit(1).truncationMode(.tail)
-                                .font(.caption).foregroundStyle(HostTheme.graphite)
+                                .font(HostTheme.prose(.caption)).foregroundStyle(HostTheme.graphite)
                         }.padding(.top, latest == nil ? 28 : 12)
                     }
                     if session.state == .queued, let wait = session.slotWait {
@@ -153,7 +134,7 @@ struct SessionConversationView: View {
                                     .accessibilityIdentifier("conversationAllowMoreSessions")
                             }
                         }
-                        .font(.caption).foregroundStyle(HostTheme.graphite)
+                        .font(HostTheme.prose(.caption)).foregroundStyle(HostTheme.graphite)
                         .padding(.top, transcript.messages.isEmpty ? 0 : 28)
                     }
                     Color.clear.frame(height: 1).id("latest")

@@ -56,13 +56,12 @@ struct PixelSprite {
     ])
 }
 
-/// One lime pixel marking work that is waiting for you. The solid ink edge
-/// keeps it visible on paper; on ink it disappears into the background.
+/// One solid pixel marking work that is waiting for you: ink on white,
+/// pale on ink. It is the only solid mark in the interface.
 struct AttentionPixel: View {
     var body: some View {
         Rectangle()
             .fill(HostTheme.signal)
-            .overlay(Rectangle().strokeBorder(HostTheme.onSignal, lineWidth: 1))
             .frame(width: 8, height: 8)
             .accessibilityHidden(true)
     }

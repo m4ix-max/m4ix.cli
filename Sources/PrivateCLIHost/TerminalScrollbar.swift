@@ -47,17 +47,17 @@ final class TerminalScrollbar: NSControl {
         NSColor(white: 0.18, alpha: 1).setFill()
         NSBezierPath(roundedRect: NSRect(x: 4, y: 0, width: max(0, bounds.width - 8), height: bounds.height),
                      xRadius: 4, yRadius: 4).fill()
-        // Use the same high contrast signal as the app's primary action so
-        // the current reading position is unmistakable on the ink surface.
-        (isEnabled ? (dragOffset == nil ? HostTheme.nsSignal : .white)
+        // Paper on the ink track keeps the reading position unmistakable;
+        // lime is kept for what needs you.
+        (isEnabled ? (dragOffset == nil ? HostTheme.terminalForeground : .white)
                    : NSColor(white: 0.45, alpha: 1)).setFill()
         NSBezierPath(roundedRect: knobRect, xRadius: 4, yRadius: 4).fill()
         if isEnabled {
             // A narrow crossbar marks the viewport's exact position even when
             // the proportional thumb is almost as tall as the track. It sits on
-            // the thumb, so it keeps ink when dark appearance turns ink pale.
+            // the pale thumb, so it is the terminal's own ink.
             let markerY = min(bounds.height - 2, max(2, CGFloat(position) * bounds.height))
-            HostTheme.nsOnSignal.setFill()
+            HostTheme.terminalBackground.setFill()
             NSBezierPath(roundedRect: NSRect(x: 2, y: markerY - 1, width: max(0, bounds.width - 4), height: 2),
                          xRadius: 1, yRadius: 1).fill()
         }

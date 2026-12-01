@@ -14,7 +14,7 @@ struct ProductionToolsView: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Workspace tools").font(HostTheme.serif(26))
+                    Text("Workspace tools").font(HostTheme.serif(.display))
                     Text("\(model.workingDirectory.lastPathComponent) · \(center.name(for: model.selectedProfileID))")
                         .font(.callout).foregroundStyle(.secondary)
                 }
@@ -28,7 +28,8 @@ struct ProductionToolsView: View {
                         Button { tab = name } label: {
                             HStack { Text(name); Spacer(); if name == "Recovery", !center.drafts.isEmpty { Text(String(center.drafts.count)) } }
                                 .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                                .background(tab == name ? HostTheme.signal.opacity(0.45) : .clear)
+                                .background(tab == name ? HostTheme.paperDeep : .clear,
+                                            in: RoundedRectangle(cornerRadius: HostTheme.controlRadius))
                         }
                         .buttonStyle(HoverButtonStyle())
                         .help(tabHelp(name))

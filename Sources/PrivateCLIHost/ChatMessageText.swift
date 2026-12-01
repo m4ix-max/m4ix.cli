@@ -345,7 +345,7 @@ struct ChatTurn: View {
                     if !text.isEmpty { ChatMessageText(text: text, markdown: false, hugsContent: true) }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(HostTheme.paperDeep, in: RoundedRectangle(cornerRadius: 10))
+                .background(HostTheme.paperDeep, in: RoundedRectangle(cornerRadius: HostTheme.fieldRadius))
             }
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.leading, 64)
@@ -362,9 +362,9 @@ struct ChatTurn: View {
                         HStack(spacing: 8) {
                             let agent = Agent(rawValue: speaker)
                             if let agent { PixelMark(sprite: agent.mark, color: agent.tint) }
-                            Text(speaker.uppercased()).font(HostTheme.utility(12, medium: true))
+                            Text(speaker.uppercased()).font(HostTheme.utility(.large, medium: true))
                                 .foregroundStyle(agent?.tint ?? HostTheme.ink)
-                            if let status { Text(status).font(.caption).foregroundStyle(HostTheme.graphite) }
+                            if let status { Text(status).font(HostTheme.prose(.caption)).foregroundStyle(HostTheme.graphite) }
                             if let date { Spacer(minLength: 12); ChatTime(date: date) }
                         }
                     }
@@ -385,7 +385,7 @@ struct ChatTime: View {
 
     var body: some View {
         Text(date.formatted(date: .omitted, time: .shortened))
-            .font(HostTheme.utility(10)).foregroundStyle(HostTheme.graphite)
+            .font(HostTheme.utility(.small)).foregroundStyle(HostTheme.graphite)
             .fixedSize()
             .help(date.formatted(date: .complete, time: .standard))
     }
@@ -414,7 +414,7 @@ struct ChatDay: View {
         HStack(spacing: 12) {
             Rectangle().fill(HostTheme.border).frame(height: 1)
             Text(date.formatted(thisYear ? style : style.year()).uppercased())
-                .font(HostTheme.utility(10, medium: true)).tracking(0.2)
+                .font(HostTheme.utility(.small, medium: true)).tracking(0.2)
                 .foregroundStyle(HostTheme.graphite)
                 .fixedSize()
         }
@@ -430,12 +430,12 @@ struct ChatImageThumbnail: View {
             Image(nsImage: image)
                 .resizable().aspectRatio(contentMode: .fit)
                 .frame(maxWidth: 240, maxHeight: 180)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .clipShape(RoundedRectangle(cornerRadius: HostTheme.fieldRadius))
                 .accessibilityLabel("Attached image")
                 .accessibilityIdentifier("chatImageThumbnail")
         } else {
             Label("Image unavailable", systemImage: "photo")
-                .font(.caption).foregroundStyle(HostTheme.graphite)
+                .font(HostTheme.prose(.caption)).foregroundStyle(HostTheme.graphite)
         }
     }
 }
@@ -453,7 +453,7 @@ struct ChatActivity: View {
                 Button { expanded.toggle() } label: {
                     HStack(spacing: 8) {
                         // As wide as the working spinner, so both lines share a text edge.
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                        Image(systemName: "chevron.right").font(HostTheme.icon(.inline, weight: .semibold)).imageScale(.small)
                             .rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 16)
                         Text(summary).lineLimit(1).truncationMode(.tail)
                     }.contentShape(Rectangle())
@@ -474,7 +474,7 @@ struct ChatActivity: View {
                 .textSelection(.enabled)
             }
         }
-        .font(.caption).foregroundStyle(HostTheme.graphite)
+        .font(HostTheme.prose(.caption)).foregroundStyle(HostTheme.graphite)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -582,12 +582,12 @@ struct ChatMessageBody: View {
     private func codeBlock(_ content: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("CODE").font(HostTheme.utility(10)).foregroundStyle(HostTheme.graphite)
+                Text("CODE").font(HostTheme.utility(.small)).foregroundStyle(HostTheme.graphite)
                 Spacer()
                 Button("Copy") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(content, forType: .string)
-                }.buttonStyle(.borderless).font(.caption)
+                }.buttonStyle(.borderless).font(HostTheme.prose(.caption))
             }
             ChatMessageText(text: content, code: true)
         }.padding(12).background(HostTheme.paperDeep)

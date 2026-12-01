@@ -614,9 +614,10 @@ struct DictationControl: View {
     var body: some View {
         Button(action: onToggle) {
             Image(systemName: isActive ? "mic.fill" : "mic")
-                .foregroundStyle(isActive ? HostTheme.onSignal : HostTheme.graphite)
+                .font(HostTheme.icon(.toolbar))
+                .foregroundStyle(isActive ? HostTheme.paper : HostTheme.graphite)
                 .frame(width: 28, height: 28)
-                .background(isActive ? HostTheme.signal : Color.clear,
+                .background(isActive ? HostTheme.ink : Color.clear,
                             in: RoundedRectangle(cornerRadius: HostTheme.controlRadius))
         }
         .buttonStyle(HoverButtonStyle())
@@ -668,7 +669,7 @@ struct DictationStatus: View {
                 ProgressView().controlSize(.mini)
             }
             Text(title)
-                .font(.system(size: 10))
+                .font(HostTheme.prose(.caption))
                 .foregroundStyle(HostTheme.graphite)
                 .lineLimit(1)
         }

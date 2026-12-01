@@ -21,7 +21,8 @@ guard let context = CGContext(
     exit(1)
 }
 
-// A single ink field, a paper prompt, and one signal cursor.
+// A single ink field, a white prompt and a white cursor: m4ix's ink on white,
+// inverted for the Dock.
 // The outer radius follows the macOS app-icon silhouette; the artwork is flat.
 func color(_ hex: UInt32) -> CGColor {
     let red = CGFloat((hex >> 16) & 0xff) / 255
@@ -30,9 +31,9 @@ func color(_ hex: UInt32) -> CGColor {
     return CGColor(colorSpace: colorSpace, components: [red, green, blue, 1])!
 }
 
-let ink = color(0x141414)
-let paper = color(0xebeaea)
-let signal = color(0xe8fa51)
+let ink = color(0x101012)
+let paper = color(0xffffff)
+let signal = paper
 
 let plate = CGRect(x: 64, y: 64, width: 896, height: 896)
 context.addPath(CGPath(roundedRect: plate, cornerWidth: 184, cornerHeight: 184, transform: nil))

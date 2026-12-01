@@ -153,15 +153,16 @@ final class TerminalScrollbackTests: XCTestCase {
                     XCTAssertLessThan(marker.redComponent, 0.2,
                         "The contrasting reading-position marker must remain visible (\(appearance.rawValue))")
                 }
-                let hasSignalPixels = (0..<bitmap.pixelsHigh).contains { y in
+                // Lime is kept for what needs you; the thumb is paper on ink.
+                let hasPaperPixels = (0..<bitmap.pixelsHigh).contains { y in
                     let pointY = CGFloat(y) / scaleY
                     guard knob.minY <= pointY, pointY <= knob.maxY,
                           let pixel = bitmap.colorAt(x: Int(knob.midX * scaleX), y: y)?
                             .usingColorSpace(.deviceRGB) else { return false }
-                    return pixel.greenComponent > pixel.redComponent * 1.02
-                        && pixel.greenComponent > pixel.blueComponent * 2
+                    let channels = [pixel.redComponent, pixel.greenComponent, pixel.blueComponent]
+                    return channels.min()! > 0.8 && channels.max()! - channels.min()! < 0.06
                 }
-                XCTAssertTrue(hasSignalPixels, "The position thumb must render the lime signal color (\(appearance.rawValue))")
+                XCTAssertTrue(hasPaperPixels, "The position thumb must render in paper (\(appearance.rawValue))")
                 XCTAssertTrue(deck.hitTest(indicator.convert(NSPoint(x: knob.midX, y: knob.midY), to: deck)) === indicator)
             }
         }

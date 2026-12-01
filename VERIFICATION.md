@@ -4,6 +4,82 @@ What each release changed and the evidence it was checked against, newest
 first. Notes for users are in `Packaging/RELEASE-NOTES.md`; requirements and
 the next work are in `ROADMAP.md`.
 
+## A calmer interface and m4ix's palette for 0.20.0
+
+This release follows a study of Linear's design on 2026-12-01: a video with
+three of its designers and engineers, eight of its own posts, and the
+tokens and logic of the Linear desktop app 1.32.8 on this Mac, read from
+its local cache. The method transfers; the look does not, so the faces,
+pixel marks and layout stay.
+
+Sizes, radii and timings are now roles in HostTheme, and a literal size no
+longer compiles. Chrome went from 13 Newsreader sizes to 4, from 5 Chivo
+Mono sizes to 2 with a 10 pt floor, from ten fixed system sizes shared by
+text and icons to 2 text sizes and 2 icon sizes, and from six corner radii
+to 4, 8 and 12. The chat's Markdown keeps its own content sizes, 13 pt for
+code and tables, because the column tests are tuned to them; the sheets
+keep the macOS text styles, which are a scale already. Hover and press
+follow Linear's contract: a highlight lands at once and fades over 150 ms,
+and a press lands at once, without the old shrink.
+
+The toolbar went from twelve targets to eight. Shared chat, project tools
+and workspace tools were each also in More, and now live only there;
+⌘⇧K moved with workspace tools onto its menu item. The sidebar's pencil
+duplicated New. The band above each conversation repeated the composer:
+its terminal toggle is now the composer's keyboard button, highlighted
+while the terminal is in front, and its Open questions button is the
+composer's notice, whose button already opened queued questions through
+the same path. Side by side, about 137 points of chrome stood above the
+first message and about 92 do now, measured from the renders. The pane
+header names each pane's status, so the toolbar's activity shows only its
+dot there.
+
+That dot had never drawn. A SwiftUI menu label renders text and symbols,
+not shapes, and the before renders show no dot in either layout; the lime
+"working" meaning existed only in code. It is a symbol now.
+
+Lime carried eight visible meanings: your turn, with its pixel and count;
+start; send; recording; the terminal cursor; the scrollbar thumb; a
+selected tab; and a notice tint. The palette it belonged to, with ink #141414,
+paper #EBEAEA and violet #A082F0, was NoA Elevate's, flagged on 2026-10-05
+for a public repository. It is replaced by m4ix's own palette, sampled
+from the Erosion direction behind m4ix.com: white, ink #101012, graphite
+#55565A, ash #93949A, and quiet lines of ink at a tenth. What needs you is
+now a solid block of ink, pale in dark appearance. Send keeps the same
+inversion; recording is an inverted ink chip; the cursor and scrollbar
+thumb are the terminal's paper; Hermes's dark mark moved off NoA's violet
+to #9E84E6. The app icon is redrawn in the same ink and white.
+
+Increase Contrast now strengthens graphite, reply text and both lines. A
+probe found that NSAppearance(named:) returns plain Aqua for the
+high-contrast names, so a test cannot build that appearance. Each role is
+therefore a table of four values with a pure resolver, which the tests
+check directly, and the live colour treats Increase Contrast as on when
+either the system's high-contrast appearance or NSWorkspace's
+accessibilityDisplayShouldIncreaseContrast says so. Whether the window
+redraws at once when the setting changes was not observed; the setting
+was not toggled on this Mac.
+
+The sidebar sits one tone below the content, as Linear's sits one
+elevation down. Rows take two lines and repeat their status only where it
+differs from the heading, as Stopping does from Working; the "Across all
+projects" caption, the folder icons and the selected row's ink bar are
+gone. The rendered-row test still reads Queued and then Waiting, now from
+the heading. The switcher is a raised panel with the overlay radius.
+
+New tests cover the timing and the contrast tables; the font test moved to
+the roles, the sidebar test's clicks to the shorter header, and the
+scrollbar test from a lime thumb to a paper one. The full suite ran 180
+tests, with four opt-in skips and no failures, in each of the last two
+runs. One earlier
+run failed testChatShowsApprovalAndReturnsToDraftAfterAnswer after 5.9 s
+waiting for window focus while other test windows opened; the test passed
+alone, three times in its own suite and in every later full run, and its
+logic does not touch what changed. The launcher checks passed. Light and
+dark renders of the sidebar, switcher, workspace and side by side were
+compared before and after. Version 0.20.0 (66) was not packaged or
+installed.
+
 ## The ⌘K switcher for 0.19.4
 
 ⌘K opens a switcher over the window. It searches as the sidebar does,

@@ -155,9 +155,10 @@ struct ProjectSidebar: View {
             footer
         }
         .frame(width: 300)
-        .background(HostTheme.paper)
+        // One step below the content, so the work leads.
+        .background(HostTheme.sidebar)
         .overlay(alignment: .trailing) {
-            Rectangle().fill(HostTheme.border).frame(width: 1)
+            Rectangle().fill(HostTheme.borderSubtle).frame(width: 1)
         }
         .onAppear { revealSelection() }
         .onChange(of: model.workingDirectory) { _ in revealSelection() }
@@ -166,26 +167,14 @@ struct ProjectSidebar: View {
     private var header: some View {
         HStack {
             Text("M4IX.CLI")
-                .font(HostTheme.utility(14, medium: true))
+                .font(HostTheme.utility(.large, medium: true))
                 .tracking(0.28)
             Spacer()
-            Button {
-                searchText = ""
-                model.sidebarNavigation.mode = .active
-                _ = model.startNewConversation()
-            } label: {
-                Image(systemName: "square.and.pencil")
-                    .font(.system(size: 15))
-                    .frame(width: 32, height: 32)
-            }
-            .buttonStyle(HoverButtonStyle())
-            .accessibilityLabel("New conversation")
-            .help("New \(model.selected.title) conversation in \(model.workingDirectory.lastPathComponent)")
         }
         .foregroundStyle(HostTheme.ink)
         .padding(.horizontal, 20)
-        .frame(height: 68)
-        .overlay(alignment: .bottom) { Rectangle().fill(HostTheme.border).frame(height: 1) }
+        .frame(height: HostTheme.barHeight)
+        .overlay(alignment: .bottom) { Rectangle().fill(HostTheme.borderSubtle).frame(height: 1) }
     }
 
     private func navigation(activeCount: Int) -> some View {
@@ -198,19 +187,15 @@ struct ProjectSidebar: View {
                 } label: {
                     HStack(spacing: 8) {
                         Text(mode.title.uppercased())
-                            .font(HostTheme.utility(11, medium: selected))
+                            .font(HostTheme.utility(.small, medium: selected))
                         Text("\(mode == .active ? activeCount : model.projects.count)")
-                            .font(HostTheme.utility(10))
+                            .font(HostTheme.utility(.small))
                             .foregroundStyle(HostTheme.graphite)
                     }
                     .frame(maxWidth: .infinity)
-                    .frame(height: 34)
+                    .frame(height: 30)
                     .background(selected ? HostTheme.paper : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 3))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 3)
-                            .strokeBorder(selected ? HostTheme.borderSubtle : Color.clear, lineWidth: 1)
-                    }
+                                in: RoundedRectangle(cornerRadius: HostTheme.controlRadius))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(HoverButtonStyle())
@@ -221,27 +206,27 @@ struct ProjectSidebar: View {
                 .help(mode == .active ? "Active conversations across all projects" : "Projects and conversation history")
             }
         }
-        .padding(4)
-        .background(HostTheme.paperDeep, in: RoundedRectangle(cornerRadius: 5))
+        .padding(3)
+        .background(HostTheme.paperDeep, in: RoundedRectangle(cornerRadius: HostTheme.fieldRadius))
         .padding(.horizontal, 16)
-        .padding(.top, 16)
-        .padding(.bottom, 12)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
     }
 
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 12))
+                .font(HostTheme.icon(.inline))
                 .foregroundStyle(HostTheme.graphite)
             TextField("Search projects & conversations", text: $searchText)
-                .font(HostTheme.serif(14))
+                .font(HostTheme.serif(.body))
                 .textFieldStyle(.plain)
                 .accessibilityLabel("Search projects and conversations")
                 .onExitCommand { searchText = "" }
             if !searchText.isEmpty {
                 Button { searchText = "" } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 12))
+                        .font(HostTheme.icon(.inline))
                         .foregroundStyle(HostTheme.graphite)
                 }
                 .buttonStyle(HoverButtonStyle())
@@ -251,44 +236,32 @@ struct ProjectSidebar: View {
         }
         .foregroundStyle(HostTheme.ink)
         .padding(.horizontal, 10)
-        .frame(height: 36)
-        .overlay {
-            RoundedRectangle(cornerRadius: HostTheme.controlRadius)
-                .strokeBorder(HostTheme.borderSubtle, lineWidth: 1)
-        }
+        .frame(height: 34)
+        // A well of the content's tone, without an outline.
+        .background(HostTheme.paper, in: RoundedRectangle(cornerRadius: HostTheme.fieldRadius))
         .padding(.horizontal, 16)
-        .padding(.bottom, 12)
+        .padding(.bottom, 10)
     }
 
     @ViewBuilder
     private func activeList(_ snapshot: SidebarSnapshot) -> some View {
         if snapshot.activeCount == 0 {
             VStack(alignment: .leading, spacing: 12) {
-                Image(systemName: "bubble.left.and.bubble.right")
-                    .font(.system(size: 24, weight: .light))
-                    .foregroundStyle(HostTheme.graphite)
                 Text("No active conversations")
-                    .font(HostTheme.serif(19))
+                    .font(HostTheme.serif(.name))
                 Text("Start a conversation, or return to earlier work in Projects.")
-                    .font(HostTheme.serif(15))
+                    .font(HostTheme.serif(.body))
                     .foregroundStyle(HostTheme.graphite)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Browse projects") { model.sidebarNavigation.mode = .projects }
                     .buttonStyle(HoverButtonStyle())
-                    .font(HostTheme.serif(15))
+                    .font(HostTheme.serif(.body))
                     .help("Open projects and conversation history")
             }
             .foregroundStyle(HostTheme.ink)
             .padding(.horizontal, 8)
             .padding(.vertical, 24)
         } else {
-            Text("ACROSS ALL PROJECTS")
-                .font(HostTheme.utility(9))
-                .tracking(0.3)
-                .foregroundStyle(HostTheme.graphite)
-                .padding(.horizontal, 8)
-                .padding(.top, 4)
-                .padding(.bottom, 6)
             ForEach(SidebarActivity.allCases.filter { $0 != .history }, id: \.self) { activity in
                 let rows = snapshot.conversations(in: activity)
                 if !rows.isEmpty {
@@ -307,9 +280,9 @@ struct ProjectSidebar: View {
         if snapshot.projects.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text("No matches")
-                    .font(HostTheme.serif(19))
+                    .font(HostTheme.serif(.name))
                 Text("Try a project, conversation title or provider.")
-                    .font(HostTheme.serif(15))
+                    .font(HostTheme.serif(.body))
                     .foregroundStyle(HostTheme.graphite)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -344,17 +317,18 @@ struct ProjectSidebar: View {
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: historyExpanded ? "chevron.down" : "chevron.right")
-                                .font(.system(size: 9, weight: .medium))
+                                .font(HostTheme.icon(.inline, weight: .medium))
+                                .imageScale(.small)
                                 .frame(width: 10)
                             Text("HISTORY")
-                                .font(HostTheme.utility(10))
+                                .font(HostTheme.utility(.small))
                             Text("\(group.history.count)")
-                                .font(HostTheme.utility(10))
+                                .font(HostTheme.utility(.small))
                             Spacer()
                         }
                         .foregroundStyle(HostTheme.graphite)
                         .padding(.horizontal, 8)
-                        .frame(height: 34)
+                        .frame(height: 30)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(HoverButtonStyle())
@@ -371,7 +345,7 @@ struct ProjectSidebar: View {
                 }
                 if group.conversations.isEmpty {
                     Text("No conversations yet")
-                        .font(HostTheme.serif(14))
+                        .font(HostTheme.serif(.body))
                         .foregroundStyle(HostTheme.graphite)
                         .padding(.leading, 34)
                         .padding(.vertical, 10)
@@ -384,14 +358,14 @@ struct ProjectSidebar: View {
         HStack(spacing: 7) {
             if attention { AttentionPixel() }
             Text(title.uppercased())
-                .font(HostTheme.utility(10, medium: true))
+                .font(HostTheme.utility(.small, medium: true))
                 .tracking(0.2)
             Spacer()
-            Text("\(count)").font(HostTheme.utility(10))
+            Text("\(count)").font(HostTheme.utility(.small))
         }
         .foregroundStyle(attention ? HostTheme.ink : HostTheme.graphite)
         .padding(.horizontal, 8)
-        .frame(height: 32)
+        .frame(height: 30)
     }
 
     private func conversationRow(_ conversation: SidebarConversation, showsProject: Bool) -> some View {
@@ -413,7 +387,7 @@ struct ProjectSidebar: View {
                 model.addProject()
             } label: {
                 Label("Add project", systemImage: "plus")
-                    .font(HostTheme.serif(14))
+                    .font(HostTheme.serif(.body))
                     .padding(.horizontal, 8)
                     .frame(height: 32)
             }
@@ -422,7 +396,7 @@ struct ProjectSidebar: View {
             Spacer()
             Button { model.refreshHistory() } label: {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12))
+                    .font(HostTheme.icon(.inline))
                     .frame(width: 32, height: 32)
             }
             .buttonStyle(HoverButtonStyle())
@@ -462,9 +436,10 @@ private struct SidebarProjectHeader: View {
         HStack(spacing: 0) {
             Button(action: onToggle) {
                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 10, weight: .medium))
+                    .font(HostTheme.icon(.inline, weight: .medium))
+                    .imageScale(.small)
                     .foregroundStyle(HostTheme.graphite)
-                    .frame(width: 26, height: group.parentPath == nil ? 40 : 48)
+                    .frame(width: 26, height: group.parentPath == nil ? 36 : 46)
                     .contentShape(Rectangle())
             }
             .buttonStyle(HoverButtonStyle())
@@ -474,15 +449,15 @@ private struct SidebarProjectHeader: View {
             Button(action: onSelect) {
                 HStack(spacing: 8) {
                     Image(systemName: group.project.isAvailable ? (isExpanded ? "folder.fill" : "folder") : "folder.badge.questionmark")
-                        .font(.system(size: 13))
+                        .font(HostTheme.icon(.inline))
                         .foregroundStyle(HostTheme.graphite)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(group.project.name)
-                            .font(HostTheme.serif(17))
+                            .font(HostTheme.serif(.name))
                             .lineLimit(1)
                         if let parentPath = group.parentPath {
                             Text(parentPath)
-                                .font(HostTheme.serif(11))
+                                .font(HostTheme.serif(.small))
                                 .foregroundStyle(HostTheme.graphite)
                                 .lineLimit(1)
                                 .truncationMode(.head)
@@ -491,21 +466,21 @@ private struct SidebarProjectHeader: View {
                     Spacer(minLength: 0)
                     if group.attentionCount > 0 {
                         Text("\(group.attentionCount)")
-                            .font(HostTheme.utility(10, medium: true))
+                            .font(HostTheme.utility(.small, medium: true))
                             .foregroundStyle(HostTheme.onSignal)
                             .padding(.horizontal, 5)
                             .frame(minWidth: 20, minHeight: 20)
-                            .background(HostTheme.signal, in: RoundedRectangle(cornerRadius: 3))
+                            .background(HostTheme.signal, in: RoundedRectangle(cornerRadius: HostTheme.controlRadius))
                             .help("\(group.attentionCount) waiting for you")
                     } else if !group.active.isEmpty {
                         Text("\(group.active.count)")
-                            .font(HostTheme.utility(10))
+                            .font(HostTheme.utility(.small))
                             .foregroundStyle(HostTheme.graphite)
                             .help("\(group.active.count) active conversations")
                     }
                 }
                 .padding(.trailing, 8)
-                .frame(maxWidth: .infinity, minHeight: group.parentPath == nil ? 40 : 48, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: group.parentPath == nil ? 36 : 46, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(HoverButtonStyle())
@@ -540,53 +515,48 @@ private struct SidebarConversationRow: View {
                             attention: attention)
     }
 
+    /// Active rows sit under a heading that already names their status, so
+    /// a row repeats it only where it differs, as Stopping does from Working.
+    private var showsStatus: Bool {
+        !showsProject || conversation.status != conversation.activity.title
+    }
+
     var body: some View {
         Button(action: onSelect) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(session.displayTitle)
-                    .font(HostTheme.serif(16))
-                    .lineLimit(2)
+                    .font(HostTheme.serif(.body))
+                    .foregroundStyle(isSelected ? HostTheme.ink : HostTheme.reading)
+                    .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if showsProject {
-                    HStack(spacing: 5) {
-                        Image(systemName: "folder").font(.system(size: 10))
-                        Text(ProjectRecord(path: session.projectPath).name)
-                            .font(HostTheme.serif(12))
+                HStack(spacing: 6) {
+                    Circle().fill(session.agent.tint).frame(width: 5, height: 5)
+                    Text((showsProject ? "\(ProjectRecord(path: session.projectPath).name) · \(session.agent.title)"
+                          : session.agent.title).uppercased())
+                        .foregroundStyle(HostTheme.graphite)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    if showsStatus {
+                        if conversation.activity == .attention { AttentionPixel() }
+                        Text(conversation.status.uppercased())
+                            .foregroundStyle(conversation.activity == .attention ? HostTheme.ink : HostTheme.graphite)
                             .lineLimit(1)
                     }
-                    .foregroundStyle(HostTheme.graphite)
                 }
-                HStack(spacing: 5) {
-                    Circle().fill(session.agent.tint).frame(width: 5, height: 5)
-                    Text(session.agent.title.uppercased())
-                        .foregroundStyle(HostTheme.graphite)
-                    Spacer(minLength: 4)
-                    if conversation.activity == .attention { AttentionPixel() }
-                    Text(conversation.status.uppercased())
-                        .foregroundStyle(conversation.activity == .attention ? HostTheme.ink : HostTheme.graphite)
-                        .lineLimit(1)
-                }
-                .font(HostTheme.utility(9, medium: conversation.activity == .attention))
+                .font(HostTheme.utility(.small, medium: showsStatus && conversation.activity == .attention))
                 .help(conversation.attention ?? (conversation.isActive
                     ? "Waiting means the terminal is quiet; it does not confirm task completion."
                     : "Select to return to this conversation."))
             }
-            .foregroundStyle(HostTheme.ink)
             .padding(.horizontal, 12)
-            .padding(.vertical, 11)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(isSelected ? HostTheme.paperDeep : Color.clear,
                         in: RoundedRectangle(cornerRadius: HostTheme.controlRadius))
-            .overlay(alignment: .leading) {
-                if isSelected {
-                    RoundedRectangle(cornerRadius: 1).fill(HostTheme.ink)
-                        .frame(width: 2).padding(.vertical, 10)
-                }
-            }
             .contentShape(Rectangle())
         }
         .buttonStyle(HoverButtonStyle())
-        .padding(.vertical, 2)
+        .padding(.vertical, 1)
         .accessibilityLabel("\(session.displayTitle), \(ProjectRecord(path: session.projectPath).name), \(session.agent.title), \(conversation.status)")
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .help("\(session.displayTitle)\n\(session.projectPath)\n\(session.agent.title) · \(conversation.status)")

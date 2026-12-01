@@ -1,3 +1,28 @@
+# m4ix.CLI 0.20.0
+
+A calmer window. The toolbar keeps eight controls: the sidebar, the
+project, the providers, side by side, the model, activity, New and More.
+Shared chat, project tools and workspace tools moved into More, where
+⌘⇧K still opens workspace tools. The sidebar's pencil is gone; New and ⌘N
+start a conversation.
+
+The band above each conversation that said Chat is gone. The keyboard
+button beside the composer switches to the terminal and back, and stays
+highlighted while the terminal is in front. When Codex has questions
+queued, the composer's notice offers Open questions.
+
+The sidebar sits a tone below the conversation. Each row takes two lines,
+its title then its project and provider, and repeats its status only where
+it differs from the heading above it.
+
+The app now uses m4ix's own colours: a cool ink on white. What needs you
+is marked by a solid block instead of lime, and the providers' marks are
+the only colour. Increase Contrast in System Settings strengthens text and
+lines.
+
+Highlights appear at once and fade over 150 ms, and presses land at once.
+Type, corner radii and icons each come from one small scale.
+
 # m4ix.CLI 0.19.4
 
 ⌘K opens a switcher over the window. Type part of a conversation's title,

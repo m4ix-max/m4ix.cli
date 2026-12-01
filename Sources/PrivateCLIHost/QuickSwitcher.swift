@@ -137,7 +137,7 @@ struct QuickSwitcher: View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 14))
+                        .font(HostTheme.icon(.toolbar))
                         .foregroundStyle(HostTheme.graphite)
                     // The keys read the selection when pressed, not as of the last redraw.
                     QuickSwitcherSearchField(
@@ -160,8 +160,8 @@ struct QuickSwitcher: View {
                 hints
             }
             .frame(width: 560)
-            .background(HostTheme.paper, in: RoundedRectangle(cornerRadius: 6))
-            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(HostTheme.border, lineWidth: 1) }
+            .background(HostTheme.raised, in: RoundedRectangle(cornerRadius: HostTheme.overlayRadius))
+            .overlay { RoundedRectangle(cornerRadius: HostTheme.overlayRadius).strokeBorder(HostTheme.border, lineWidth: 1) }
             .shadow(color: .black.opacity(0.22), radius: 28, y: 10)
             .padding(.top, 88)
         }
@@ -174,9 +174,9 @@ struct QuickSwitcher: View {
         if items.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text("No matches")
-                    .font(HostTheme.serif(17))
+                    .font(HostTheme.serif(.name))
                 Text("Try a project, conversation title or provider.")
-                    .font(HostTheme.serif(14))
+                    .font(HostTheme.serif(.body))
                     .foregroundStyle(HostTheme.graphite)
             }
             .foregroundStyle(HostTheme.ink)
@@ -190,7 +190,7 @@ struct QuickSwitcher: View {
                         ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                             if Self.startsSection(index, in: items) {
                                 Text(item.section.rawValue.uppercased())
-                                    .font(HostTheme.utility(9))
+                                    .font(HostTheme.utility(.small))
                                     .tracking(0.3)
                                     .foregroundStyle(HostTheme.graphite)
                                     .padding(.horizontal, 12)
@@ -227,7 +227,7 @@ struct QuickSwitcher: View {
             Text("ESC CLOSE")
             Spacer()
         }
-        .font(HostTheme.utility(9))
+        .font(HostTheme.utility(.small))
         .tracking(0.2)
         .foregroundStyle(HostTheme.graphite)
         .padding(.horizontal, 16)
@@ -257,10 +257,10 @@ private struct QuickSwitcherRow: View {
             mark.frame(width: 16)
             VStack(alignment: .leading, spacing: 5) {
                 Text(title)
-                    .font(HostTheme.serif(15))
+                    .font(HostTheme.serif(.body))
                     .lineLimit(1)
                 Text(item.shownDetail)
-                    .font(item.detailIsPath ? HostTheme.serif(12) : HostTheme.utility(9))
+                    .font(item.detailIsPath ? HostTheme.serif(.small) : HostTheme.utility(.small))
                     .foregroundStyle(HostTheme.graphite)
                     .lineLimit(1)
                     .truncationMode(item.detailIsPath ? .head : .tail)
@@ -273,12 +273,6 @@ private struct QuickSwitcherRow: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(isSelected ? HostTheme.paperDeep : Color.clear,
                     in: RoundedRectangle(cornerRadius: HostTheme.controlRadius))
-        .overlay(alignment: .leading) {
-            if isSelected {
-                RoundedRectangle(cornerRadius: 1).fill(HostTheme.ink)
-                    .frame(width: 2).padding(.vertical, 12)
-            }
-        }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title), \(item.detail)")
@@ -292,7 +286,7 @@ private struct QuickSwitcherRow: View {
             Circle().fill(conversation.session.agent.tint).frame(width: 7, height: 7)
         case .project:
             Image(systemName: "folder")
-                .font(.system(size: 12))
+                .font(HostTheme.icon(.inline))
                 .foregroundStyle(HostTheme.graphite)
         }
     }
@@ -328,10 +322,10 @@ private struct QuickSwitcherSearchField: NSViewRepresentable {
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = HostTheme.serifNS(17)
+        field.font = HostTheme.serifNS(.name)
         field.textColor = HostTheme.inkNS
         field.placeholderAttributedString = NSAttributedString(string: "Jump to a conversation or project",
-            attributes: [.font: HostTheme.serifNS(17), .foregroundColor: HostTheme.nsGraphite])
+            attributes: [.font: HostTheme.serifNS(.name), .foregroundColor: HostTheme.nsGraphite])
         field.cell?.usesSingleLineMode = true
         field.cell?.isScrollable = true
         field.setAccessibilityLabel("Jump to a conversation or project")

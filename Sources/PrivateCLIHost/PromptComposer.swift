@@ -44,6 +44,13 @@ struct PromptComposer: View {
     let onActivate: () -> Void
     let onSubmit: (String, [PromptImage]) -> Bool
     let onTerminal: () -> Void
+    /// The terminal is in front of the chat, by choice or because it must be.
+    let isShowingTerminal: Bool
+    /// A login, a question or an older CLI keeps the terminal in front.
+    let terminalIsRequired: Bool
+    /// Codex has questions queued behind the one on screen.
+    let hasQueuedQuestions: Bool
+    let onShowChat: () -> Void
 
     @Binding private var taskText: String
     @Binding private var images: [PromptImage]
@@ -65,6 +72,10 @@ struct PromptComposer: View {
         onDictate: @escaping () -> Void = {},
         onActivate: @escaping () -> Void = {},
         onTerminal: @escaping () -> Void = {},
+        isShowingTerminal: Bool = false,
+        terminalIsRequired: Bool = false,
+        hasQueuedQuestions: Bool = false,
+        onShowChat: @escaping () -> Void = {},
         onSubmit: @escaping (String, [PromptImage]) -> Bool
     ) {
         self._taskText = text
@@ -84,6 +95,10 @@ struct PromptComposer: View {
         self.onActivate = onActivate
         self.onSubmit = onSubmit
         self.onTerminal = onTerminal
+        self.isShowingTerminal = isShowingTerminal
+        self.terminalIsRequired = terminalIsRequired
+        self.hasQueuedQuestions = hasQueuedQuestions
+        self.onShowChat = onShowChat
     }
 
     private var trimmedTask: String {
@@ -109,14 +124,14 @@ struct PromptComposer: View {
             if mode == .blocked {
                 HStack(spacing: 8) {
                     Image(systemName: "keyboard")
-                    Text("A question or approval is waiting in the terminal.")
+                    Text(hasQueuedQuestions ? "A question is waiting." : "A question or approval is waiting in the terminal.")
                     Spacer(minLength: 8)
-                    Button("Answer in terminal", action: onTerminal)
+                    Button(hasQueuedQuestions ? "Open questions" : "Answer in terminal", action: onTerminal)
                         .buttonStyle(HoverButtonStyle())
                         .foregroundStyle(HostTheme.ink)
                         .accessibilityIdentifier("promptAnswerTerminal")
                 }
-                .font(.system(size: 12))
+                .font(HostTheme.prose(.caption))
                 .foregroundStyle(HostTheme.graphite)
             } else if mode == .waiting {
                 HStack(spacing: 8) {
@@ -124,7 +139,7 @@ struct PromptComposer: View {
                     Text("\(agentName) is working. Send when its turn ends; your draft stays here.")
                     Spacer(minLength: 8)
                 }
-                .font(.system(size: 12))
+                .font(HostTheme.prose(.caption))
                 .foregroundStyle(HostTheme.graphite)
             }
 
@@ -141,7 +156,7 @@ struct PromptComposer: View {
                 ZStack(alignment: .topLeading) {
                     if taskText.isEmpty {
                         Text(placeholder)
-                            .font(.system(size: 14))
+                            .font(HostTheme.prose(.body))
                             .foregroundStyle(HostTheme.graphite)
                             .padding(.leading, 5)
                             .padding(.top, 4)
@@ -167,6 +182,7 @@ struct PromptComposer: View {
                 HStack(spacing: 12) {
                     Button(action: chooseImages) {
                         Image(systemName: "photo.badge.plus")
+                            .font(HostTheme.icon(.toolbar))
                             .frame(width: 28, height: 28)
                     }
                     .buttonStyle(HoverButtonStyle())
@@ -175,13 +191,18 @@ struct PromptComposer: View {
                     .accessibilityLabel("Add images")
                     .accessibilityIdentifier("promptAddImages")
 
-                    Button(action: onTerminal) {
+                    Button(action: isShowingTerminal ? onShowChat : onTerminal) {
                         Image(systemName: "keyboard")
+                            .font(HostTheme.icon(.toolbar))
                             .frame(width: 28, height: 28)
+                            .background(isShowingTerminal ? HostTheme.paperDeep : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: HostTheme.controlRadius))
                     }
                     .buttonStyle(HoverButtonStyle())
-                    .help("Terminal controls (⌘⇧T)")
-                    .accessibilityLabel("Use terminal controls")
+                    .disabled(isShowingTerminal && terminalIsRequired)
+                    .help(isShowingTerminal ? "Show chat (⌘L)" : "Terminal controls (⌘⇧T)")
+                    .accessibilityLabel(isShowingTerminal ? "Show chat" : "Use terminal controls")
+                    .accessibilityAddTraits(isShowingTerminal ? [.isSelected] : [])
                     .accessibilityIdentifier("promptTerminalControls")
 
                     if let dictation, Dictation.isSupported {
@@ -195,7 +216,7 @@ struct PromptComposer: View {
                         // Side-by-side panes can be too narrow for the hint.
                         ViewThatFits(in: .horizontal) {
                             Text("↵ Send   ⇧↵ New line")
-                                .font(.system(size: 10))
+                                .font(HostTheme.prose(.caption))
                                 .foregroundStyle(HostTheme.graphite)
                                 .fixedSize()
                             Color.clear.frame(width: 0, height: 0)
@@ -204,14 +225,14 @@ struct PromptComposer: View {
                     }
                     Button(action: submit) {
                         HStack(spacing: 6) {
-                            Text(buttonTitle).font(.system(size: 12, weight: .medium)).fixedSize()
-                            Image(systemName: "arrow.up").font(.system(size: 11, weight: .semibold))
+                            Text(buttonTitle).font(HostTheme.prose(.caption, weight: .medium)).fixedSize()
+                            Image(systemName: "arrow.up").font(HostTheme.icon(.inline, weight: .semibold))
                         }
                         .foregroundStyle(canSubmit ? HostTheme.onSignal : HostTheme.graphite)
                         .padding(.horizontal, 12)
                         .frame(height: 30)
                         .background(canSubmit ? HostTheme.signal : HostTheme.paperDeep,
-                                    in: RoundedRectangle(cornerRadius: 6))
+                                    in: RoundedRectangle(cornerRadius: HostTheme.controlRadius))
                     }
                     .buttonStyle(HoverButtonStyle())
                     .disabled(!canSubmit)
@@ -222,9 +243,9 @@ struct PromptComposer: View {
                 .foregroundStyle(HostTheme.graphite)
             }
             .padding(12)
-            .background(HostTheme.paperDeep.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+            .background(HostTheme.paperDeep.opacity(0.35), in: RoundedRectangle(cornerRadius: HostTheme.fieldRadius))
             .overlay {
-                RoundedRectangle(cornerRadius: 10).strokeBorder(HostTheme.borderSubtle, lineWidth: 1)
+                RoundedRectangle(cornerRadius: HostTheme.fieldRadius).strokeBorder(HostTheme.borderSubtle, lineWidth: 1)
             }
         }
         .frame(maxWidth: 1040)
@@ -282,7 +303,8 @@ private struct PromptImageChip: View {
             .overlay(alignment: .topTrailing) {
                 Button(action: onRemove) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(HostTheme.icon(.inline, weight: .bold))
+                        .imageScale(.small)
                         .foregroundStyle(HostTheme.paper)
                         .frame(width: 16, height: 16)
                         .background(HostTheme.ink, in: Circle())
@@ -396,7 +418,7 @@ private struct SubmittingTextView: NSViewRepresentable {
         textView.allowsUndo = true
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
-        textView.font = NSFont.systemFont(ofSize: 14)
+        textView.font = HostTheme.proseNS(.body)
         textView.textColor = HostTheme.inkNS
         textView.insertionPointColor = HostTheme.inkNS
         textView.textContainerInset = NSSize(width: 0, height: 4)

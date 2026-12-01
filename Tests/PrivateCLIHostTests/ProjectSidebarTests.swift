@@ -190,7 +190,7 @@ final class ProjectSidebarTests: XCTestCase {
             window.appearance = NSAppearance(named: appearance)
             model.sidebarNavigation.mode = .active
             try await render(view, named: "sidebar-active-\(suffix)")
-            try click(view, x: 215, top: 104)
+            try click(view, x: 215, top: 88)
             try await render(view, named: "sidebar-projects-\(suffix)")
             XCTAssertEqual(model.sidebarNavigation.mode, .projects, "Projects tab must respond to a pointer click")
             model.sidebarNavigation.expandedHistory.insert(active.projectPath)
@@ -208,7 +208,7 @@ final class ProjectSidebarTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(fieldFrame.minX, 0)
         XCTAssertLessThanOrEqual(fieldFrame.maxX, 300)
         // Clearing the query restores the project tree without changing projects.
-        try click(view, x: 268, top: 155)
+        try click(view, x: 268, top: 133)
         try await render(view, named: "sidebar-search-cleared")
         XCTAssertEqual(search.stringValue, "")
         XCTAssertEqual(model.workingDirectory.path, active.projectPath)

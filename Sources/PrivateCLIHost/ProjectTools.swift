@@ -121,7 +121,7 @@ struct ProjectToolsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text(directory.lastPathComponent).font(HostTheme.serif(26)).lineLimit(1).truncationMode(.middle).help(directory.path)
+                Text(directory.lastPathComponent).font(HostTheme.serif(.display)).lineLimit(1).truncationMode(.middle).help(directory.path)
                 Spacer()
                 if busy { ProgressView().controlSize(.small) }
                 Button(dirty ? "Save and close" : "Close") {

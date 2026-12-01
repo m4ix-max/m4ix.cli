@@ -14,7 +14,7 @@ struct SharedChatView: View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Shared chat").font(HostTheme.serif(28))
+                    Text("Shared chat").font(HostTheme.serif(.display))
                     Text("Claude, Codex and you · \(chat.project.lastPathComponent)")
                         .font(.callout).foregroundStyle(HostTheme.graphite)
                         .lineLimit(1).truncationMode(.middle)
@@ -38,7 +38,7 @@ struct SharedChatView: View {
                         if chat.thread.messages.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text("Give them something to think through together.")
-                                    .font(HostTheme.serif(23))
+                                    .font(HostTheme.serif(.display))
                                 Text("Both agents read this discussion and take turns replying. Ask for competing approaches, a critique, or a plan for this project.")
                                 Text("Use @claude or @codex to ask just one. Stop the exchange whenever you want to add your thoughts.")
                                 Text("When the plan is ready, choose a provider under Send task to, review the task, then start an implementation conversation.")
@@ -126,9 +126,17 @@ struct SharedChatView: View {
                     }
                     .disabled(!chat.canHandoff || onStart == nil)
                     .help("Review a task and discussion context before starting Claude or Codex")
-                    Button("Send") { _ = chat.send() }
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .buttonStyle(.borderedProminent).tint(HostTheme.signal)
+                    // Inverted like the composer's Send, in either appearance.
+                    Button { _ = chat.send() } label: {
+                        Text("Send")
+                            .font(HostTheme.prose(.caption, weight: .medium))
+                            .foregroundStyle(HostTheme.onSignal)
+                            .padding(.horizontal, 12)
+                            .frame(height: 28)
+                            .background(HostTheme.signal, in: RoundedRectangle(cornerRadius: HostTheme.controlRadius))
+                    }
+                    .buttonStyle(HoverButtonStyle())
+                    .keyboardShortcut(.return, modifiers: .command)
                         .foregroundStyle(chat.canSend ? Color.black : HostTheme.graphite).disabled(!chat.canSend)
                 }
             }.padding(24)

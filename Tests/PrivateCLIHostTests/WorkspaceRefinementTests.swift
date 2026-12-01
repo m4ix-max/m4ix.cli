@@ -42,18 +42,62 @@ final class WorkspaceRefinementTests: XCTestCase {
                 (String(bytes: [24, 16, 8, 0].map { UInt8((code >> $0) & 0xFF) }, encoding: .ascii) ?? "?", value)
             })
         }
-        let title = HostTheme.serifNS(28)
-        let sidebar = HostTheme.serifNS(13)
+        let title = HostTheme.serifNS(.display)
+        let sidebar = HostTheme.serifNS(.small)
         XCTAssertEqual(title.familyName, "Newsreader")
-        XCTAssertEqual(axes(title)["opsz"], 28)
-        XCTAssertEqual(axes(sidebar)["opsz"], 13)
+        XCTAssertEqual(axes(title)["opsz"], 24)
+        XCTAssertEqual(axes(sidebar)["opsz"], 12)
         XCTAssertEqual(axes(title)["wght"], 400)
 
-        let label = HostTheme.utilityNS(10)
-        let control = HostTheme.utilityNS(12, medium: true)
+        let label = HostTheme.utilityNS(.small)
+        let control = HostTheme.utilityNS(.large, medium: true)
         XCTAssertEqual(label.familyName, "Chivo Mono")
         XCTAssertEqual(axes(label)["wght"], 400)
         XCTAssertEqual(axes(control)["wght"], 500)
+    }
+
+    func testHighlightsLandAtOnceAndFadeOverAHundredAndFiftyMilliseconds() {
+        XCTAssertNil(HoverButtonStyle.transition(toward: true), "Hover and press land at once")
+        XCTAssertEqual(HoverButtonStyle.transition(toward: false), .easeOut(duration: 0.15))
+    }
+
+    func testIncreaseContrastStrengthensTextAndLines() throws {
+        // AppKit cannot build a high-contrast appearance on request, so the
+        // roles' own values are checked, and the appearance only for paper.
+        func resolved(_ color: NSColor, in name: NSAppearance.Name) throws -> NSColor {
+            var result = color
+            try XCTUnwrap(NSAppearance(named: name)).performAsCurrentDrawingAppearance {
+                result = color.usingColorSpace(.sRGB) ?? color
+            }
+            return result
+        }
+        func srgb(_ color: NSColor) -> NSColor { color.usingColorSpace(.sRGB) ?? color }
+        func luminance(_ c: NSColor) -> Double {
+            func channel(_ v: CGFloat) -> Double {
+                let v = Double(v); return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * channel(c.redComponent) + 0.7152 * channel(c.greenComponent) + 0.0722 * channel(c.blueComponent)
+        }
+        func contrast(_ a: NSColor, _ b: NSColor) -> Double {
+            let (x, y) = (luminance(a), luminance(b)); return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+        }
+        for (dark, name) in [(false, NSAppearance.Name.aqua), (true, .darkAqua)] {
+            let paper = try resolved(HostTheme.nsPaper, in: name)
+            for text in [HostTheme.graphiteShades, HostTheme.readingShades] {
+                XCTAssertGreaterThan(contrast(srgb(text.resolve(dark: dark, highContrast: true)), paper),
+                                     contrast(srgb(text.resolve(dark: dark, highContrast: false)), paper), "\(name)")
+            }
+            for line in [HostTheme.borderShades, HostTheme.borderSubtleShades] {
+                XCTAssertGreaterThan(line.resolve(dark: dark, highContrast: true).alphaComponent,
+                                     line.resolve(dark: dark, highContrast: false).alphaComponent, "\(name)")
+            }
+            XCTAssertEqual(srgb(try resolved(HostTheme.nsGraphite, in: name)),
+                           srgb(HostTheme.graphiteShades.resolve(dark: dark,
+                                highContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)),
+                           "The live colour follows the role's table (\(name))")
+        }
+        XCTAssertNotEqual(try resolved(HostTheme.nsSidebar, in: .aqua), try resolved(HostTheme.nsPaper, in: .aqua),
+                          "The sidebar sits a step below the content")
     }
 
     func testComposerRendersDraftAndTerminalQuestionAtNarrowWidth() async throws {
